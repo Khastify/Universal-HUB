@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V101
+    KHASTIFY'S UNIVERSAL HUB V102
 
     NEW:
     - Favorites category
@@ -262,7 +262,7 @@ function H.DrawLarp(parent, color)
     }, parent)
     H.Corner(inner, 34)
     local dollar = H.Create("TextLabel", {
-        Position = UDim2.fromOffset(23, 25),
+        Position = UDim2.fromOffset(24, 25),
         Size = UDim2.fromOffset(68, 70),
         BackgroundTransparency = 1,
         Text = "$",
@@ -704,7 +704,7 @@ function H.Dash()
 end
 
 --==================================================
--- INVISIBLE V101 - INDEPENDENT CLIENT-SIDE AVATAR
+-- INVISIBLE V102 - INDEPENDENT CLIENT-SIDE AVATAR
 --==================================================
 
 local OFFSET = 11.5
@@ -2491,7 +2491,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v101", 11, C.muted
+    Sidebar, "universal hub v102", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -3729,7 +3729,7 @@ Sections.Commands = function()
                     H.StopFly()
                 end
             else
-                -- Invisible V101 flies using the independent visual rig.
+                -- Invisible V102 flies using the independent visual rig.
                 H.StopFly()
             end
 
@@ -5046,6 +5046,7 @@ local LarpBusy = {}
 local LarpControls
 local LarpModal
 local LarpRemoveMode = false
+local LarpExpanded = {}
 local LarpFile = "KHASTIFY_Larp_Accessories.json"
 local LarpDescriptionBase
 local LarpDescriptionCharacter
@@ -5069,7 +5070,8 @@ local function LarpSave()
     for _, item in ipairs(LarpItems) do
         records[#records + 1] = {
             id = item.id, name = item.name, creator = item.creator,
-            assetTypeId = item.assetTypeId, enabled = item.enabled
+            assetTypeId = item.assetTypeId, enabled = item.enabled,
+            adjustments = item.adjustments
         }
     end
     return H.WriteJSON(LarpFile, {items = records})
@@ -5086,7 +5088,9 @@ do
                     id = tonumber(entry.id), name = entry.name,
                     creator = tostring(entry.creator or "Unknown"),
                     assetTypeId = tonumber(entry.assetTypeId) or 8,
-                    enabled = entry.enabled == true
+                    enabled = entry.enabled == true,
+                    adjustments = type(entry.adjustments) == "table"
+                        and entry.adjustments or nil
                 }
             end
         end
@@ -5098,6 +5102,58 @@ local function LarpCharacter()
         return VisualAvatar
     end
     return LP.Character
+end
+
+local function LarpAdjustment(item, category, axis, fallback)
+    local group = item.adjustments and item.adjustments[category]
+    local value = group and tonumber(group[axis])
+    return value or fallback
+end
+
+local function LarpApplyAdjustments(item)
+    local accessory = item.instance
+    if not accessory or not accessory.Parent then return end
+    local handle = accessory:FindFirstChild("Handle")
+    if not handle then return end
+    local weld = handle:FindFirstChild("AccessoryWeld")
+    if not weld or not weld:IsA("Weld") then return end
+
+    if item._adjustedInstance ~= accessory then
+        item._adjustedInstance = accessory
+        item._baseWeldC0 = weld.C0
+        item._baseSizes = {}
+        for _, descendant in ipairs(accessory:GetDescendants()) do
+            if descendant:IsA("BasePart") then
+                item._baseSizes[descendant] = descendant.Size
+            elseif descendant:IsA("SpecialMesh") then
+                item._baseSizes[descendant] = descendant.Scale
+            end
+        end
+    end
+
+    local px = LarpAdjustment(item, "position", "x", 0)
+    local py = LarpAdjustment(item, "position", "y", 0)
+    local pz = LarpAdjustment(item, "position", "z", 0)
+    local rx = LarpAdjustment(item, "rotation", "x", 0)
+    local ry = LarpAdjustment(item, "rotation", "y", 0)
+    local rz = LarpAdjustment(item, "rotation", "z", 0)
+    local scale = math.clamp(LarpAdjustment(item, "size", "uniform", 1), 0.25, 3)
+
+    weld.C0 = item._baseWeldC0
+        * CFrame.new(px, py, pz)
+        * CFrame.Angles(math.rad(rx), math.rad(ry), math.rad(rz))
+
+    for part, baseSize in pairs(item._baseSizes) do
+        if part.Parent then
+            pcall(function()
+                if part:IsA("BasePart") then
+                    part.Size = baseSize * scale
+                elseif part:IsA("SpecialMesh") then
+                    part.Scale = baseSize * scale
+                end
+            end)
+        end
+    end
 end
 
 local function LarpAttachLocally(character, humanoid, accessory)
@@ -5151,7 +5207,10 @@ local function LarpLoadAccessory(item)
     local character = LarpCharacter()
     local humanoid = character and character:FindFirstChildOfClass("Humanoid")
     if not humanoid then return false, "Character not ready" end
-    if item.instance and item.instance.Parent == character then return true end
+    if item.instance and item.instance.Parent == character then
+        LarpApplyAdjustments(item)
+        return true
+    end
     if item.instance then pcall(function() item.instance:Destroy() end) end
     item.instance = nil
 
@@ -5198,6 +5257,7 @@ local function LarpLoadAccessory(item)
         return false, reason
     end
     item.instance = accessory
+    LarpApplyAdjustments(item)
     return true
 end
 
@@ -5218,6 +5278,7 @@ end
 
 local function LarpRemove(item)
     item.enabled = false
+    item._adjustedInstance = nil
     if item.instance then
         pcall(function() item.instance:Destroy() end)
         item.instance = nil
@@ -5243,7 +5304,8 @@ local function LarpRender()
     if Active ~= "Larp" then return end
     H.ClearList()
     for _, item in ipairs(LarpItems) do
-        local card = H.MakeCard(78)
+        local expanded = LarpExpanded[item.id] == true
+        local card = H.MakeCard(expanded and 400 or 78)
         local icon = H.Create("ImageLabel", {
             Position = UDim2.fromOffset(10, 10),
             Size = UDim2.fromOffset(58, 58),
@@ -5263,18 +5325,20 @@ local function LarpRender()
         local idLabel = H.Label(card, tostring(item.id), 10, C.faint)
         idLabel.Position = UDim2.fromOffset(78, 52)
         idLabel.Size = UDim2.new(1, -168, 0, 16)
+
         local toggle = H.Create("TextButton", {
-            Position = UDim2.new(1, -87, 0.5, -15),
+            Position = UDim2.new(1, -87, 0, 17),
             Size = UDim2.fromOffset(76, 30),
             Text = LarpRemoveMode and "Remove" or (item.enabled and "ON" or "OFF"),
             TextColor3 = LarpRemoveMode and Color3.fromRGB(255, 255, 255) or C.purple,
             Font = Enum.Font.GothamBold,
             TextSize = 12,
-            BackgroundColor3 = LarpRemoveMode and Color3.fromRGB(130, 33, 44) or (item.enabled and C.purple or C.hover),
+            BackgroundColor3 = LarpRemoveMode and Color3.fromRGB(130, 33, 44) or C.hover,
             BorderSizePixel = 0,
             AutoButtonColor = false
         }, card)
         H.Corner(toggle, 8)
+        H.Stroke(toggle, LarpRemoveMode and Color3.fromRGB(200, 60, 70) or C.purple)
         H.Bind(toggle.MouseButton1Click, function()
             if LarpRemoveMode then
                 LarpRemove(item)
@@ -5284,17 +5348,168 @@ local function LarpRender()
                         break
                     end
                 end
+                LarpExpanded[item.id] = nil
                 LarpSave()
                 LarpStatus("Removed " .. item.name)
             elseif item.enabled then
                 LarpRemove(item)
             else
                 local ok, err = LarpApply(item)
-                if not ok then LarpStatus(err); warn("[KHASTIFY Larp] " .. tostring(err)) end
+                if not ok then
+                    LarpStatus(err)
+                    warn("[KHASTIFY Larp] " .. tostring(err))
+                end
             end
             LarpRender()
             H.Filter()
         end)
+
+        local expand = H.Create("TextButton", {
+            Position = UDim2.new(1, -87, 0, 49),
+            Size = UDim2.fromOffset(76, 22),
+            Text = expanded and "▲ Adjust" or "▼ Adjust",
+            TextColor3 = C.purple,
+            BackgroundTransparency = 1,
+            Font = Enum.Font.GothamBold,
+            TextSize = 11,
+            BorderSizePixel = 0
+        }, card)
+        H.Bind(expand.MouseButton1Click, function()
+            LarpExpanded[item.id] = not expanded
+            LarpRender()
+        end)
+
+        if expanded then
+            local controls = H.Create("Frame", {
+                Position = UDim2.fromOffset(10, 81),
+                Size = UDim2.new(1, -20, 0, 309),
+                BackgroundColor3 = C.bg,
+                BorderSizePixel = 0
+            }, card)
+            H.Corner(controls, 8)
+
+            local function makeSlider(y, label, category, axis, minValue, maxValue, default)
+                local value = math.clamp(
+                    LarpAdjustment(item, category, axis, default),
+                    minValue, maxValue
+                )
+                local caption = H.Label(controls, label, 11, C.muted)
+                caption.Position = UDim2.fromOffset(9, y)
+                caption.Size = UDim2.fromOffset(83, 22)
+
+                local rail = H.Create("Frame", {
+                    Position = UDim2.new(0, 95, 0, y + 9),
+                    Size = UDim2.new(1, -160, 0, 5),
+                    BackgroundColor3 = C.hover,
+                    BorderSizePixel = 0
+                }, controls)
+                H.Corner(rail, 3)
+                local fill = H.Create("Frame", {
+                    BackgroundColor3 = C.purple,
+                    BorderSizePixel = 0
+                }, rail)
+                H.Corner(fill, 3)
+                local thumb = H.Create("TextButton", {
+                    AnchorPoint = Vector2.new(0.5, 0.5),
+                    Size = UDim2.fromOffset(13, 13),
+                    BackgroundColor3 = C.purple,
+                    BorderSizePixel = 0,
+                    Text = "",
+                    AutoButtonColor = false
+                }, rail)
+                H.Corner(thumb, 7)
+                local amount = H.Label(controls, "", 10, C.text, true)
+                amount.Position = UDim2.new(1, -59, 0, y)
+                amount.Size = UDim2.fromOffset(52, 22)
+                amount.TextXAlignment = Enum.TextXAlignment.Right
+
+                local function refresh()
+                    local fraction = (value - minValue) / (maxValue - minValue)
+                    fill.Size = UDim2.fromScale(fraction, 1)
+                    thumb.Position = UDim2.fromScale(fraction, 0.5)
+                    amount.Text = string.format("%.2f", value)
+                end
+                local function setValue(nextValue)
+                    value = math.clamp(math.floor(nextValue * 100 + 0.5) / 100,
+                        minValue, maxValue)
+                    item.adjustments = item.adjustments or {}
+                    item.adjustments[category] = item.adjustments[category] or {}
+                    item.adjustments[category][axis] = value
+                    refresh()
+                    LarpApplyAdjustments(item)
+                    LarpSave()
+                end
+                local function updateFromMouse(x)
+                    if rail.AbsoluteSize.X <= 0 then return end
+                    local fraction = math.clamp(
+                        (x - rail.AbsolutePosition.X) / rail.AbsoluteSize.X, 0, 1
+                    )
+                    setValue(minValue + fraction * (maxValue - minValue))
+                end
+                local dragging = false
+                H.Bind(rail.InputBegan, function(input)
+                    if input.UserInputType == Enum.UserInputType.MouseButton1
+                        or input.UserInputType == Enum.UserInputType.Touch then
+                        dragging = true
+                        updateFromMouse(input.Position.X)
+                    end
+                end)
+                H.Bind(thumb.InputBegan, function(input)
+                    if input.UserInputType == Enum.UserInputType.MouseButton1
+                        or input.UserInputType == Enum.UserInputType.Touch then
+                        dragging = true
+                    end
+                end)
+                H.Bind(UIS.InputChanged, function(input)
+                    if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement
+                        or input.UserInputType == Enum.UserInputType.Touch) then
+                        updateFromMouse(input.Position.X)
+                    end
+                end)
+                H.Bind(UIS.InputEnded, function(input)
+                    if input.UserInputType == Enum.UserInputType.MouseButton1
+                        or input.UserInputType == Enum.UserInputType.Touch then
+                        dragging = false
+                    end
+                end)
+                refresh()
+            end
+
+            local function groupHeader(y, label, category, defaults)
+                local heading = H.Label(controls, label, 12, C.text, true)
+                heading.Position = UDim2.fromOffset(10, y)
+                heading.Size = UDim2.fromOffset(125, 23)
+                local reset = H.Create("TextButton", {
+                    Position = UDim2.new(1, -68, 0, y),
+                    Size = UDim2.fromOffset(59, 23),
+                    BackgroundColor3 = C.hover,
+                    BorderSizePixel = 0,
+                    Text = "Reset",
+                    TextColor3 = C.purple,
+                    Font = Enum.Font.GothamBold,
+                    TextSize = 10
+                }, controls)
+                H.Corner(reset, 6)
+                H.Bind(reset.MouseButton1Click, function()
+                    item.adjustments = item.adjustments or {}
+                    item.adjustments[category] = defaults
+                    LarpApplyAdjustments(item)
+                    LarpSave()
+                    LarpRender()
+                end)
+            end
+
+            groupHeader(4, "Location", "position", {x = 0, y = 0, z = 0})
+            makeSlider(28, "X", "position", "x", -3, 3, 0)
+            makeSlider(53, "Y", "position", "y", -3, 3, 0)
+            makeSlider(78, "Z", "position", "z", -3, 3, 0)
+            groupHeader(105, "Rotation", "rotation", {x = 0, y = 0, z = 0})
+            makeSlider(130, "X°", "rotation", "x", -180, 180, 0)
+            makeSlider(155, "Y°", "rotation", "y", -180, 180, 0)
+            makeSlider(180, "Z°", "rotation", "z", -180, 180, 0)
+            groupHeader(207, "Size", "size", {uniform = 1})
+            makeSlider(234, "Scale", "size", "uniform", 0.25, 3, 1)
+        end
         H.AddEntry(card, item.name .. " " .. item.creator .. " " .. item.id, "All")
     end
     H.Filter()
@@ -6347,13 +6562,13 @@ _G.KHASTIFY_HUB_CLEANUP = function()
 end
 
 print("====================================")
-print("KHASTIFY'S UNIVERSAL HUB V101")
+print("KHASTIFY'S UNIVERSAL HUB V102")
 print("FRIENDS FILTER / INVISIBLE VISUAL UPDATE")
 print("FAVORITES SYSTEM ADDED")
 print("CHARMS ESP ADDED")
 print("SKELETON ESP ADDED")
 print("THROUGH-WALL ESP ENABLED")
-print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V101")
+print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V102")
 print("V53 MOVEMENT LAYOUT PRESERVED")
 print("CAMERA NAMETAGS SIZE 16")
 print("SPY SYSTEM PRESERVED")
