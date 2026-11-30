@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V133
+    KHASTIFY'S UNIVERSAL HUB V134
 
     NEW:
     - Favorites category
@@ -738,7 +738,7 @@ function H.Dash()
 end
 
 --==================================================
--- INVISIBLE V133 - INDEPENDENT CLIENT-SIDE AVATAR
+-- INVISIBLE V134 - INDEPENDENT CLIENT-SIDE AVATAR
 --==================================================
 
 local OFFSET = 11.5
@@ -2564,7 +2564,7 @@ H.Corner(Window, 17)
 H.Stroke(Window, C.border)
 
 --==================================================
--- V133: LOW-OVERHEAD TOPOGRAPHIC BACKGROUND
+-- V134: LOW-OVERHEAD TOPOGRAPHIC BACKGROUND
 -- Adapted from the supplied Python height-field / marching-squares
 -- concept. Pooled UI segments; no per-frame Instance allocation.
 --==================================================
@@ -2812,7 +2812,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v133", 11, C.muted
+    Sidebar, "universal hub v134", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -3498,6 +3498,7 @@ function H.Toggle(name, key, category, callback)
     )
 
     status = card:FindFirstChild("StatusLabel")
+    return card
 end
 
 function H.Action(name, category, description, callback)
@@ -4054,7 +4055,7 @@ Sections.Commands = function()
                     H.StopFly()
                 end
             else
-                -- Invisible V133 flies using the independent visual rig.
+                -- Invisible V134 flies using the independent visual rig.
                 H.StopFly()
             end
 
@@ -4300,7 +4301,7 @@ function H.ClearProfileHighlight()
 end
 
 --==================================================
--- V133 GTA-STYLE LONG-DISTANCE TELEPORT TRANSITION
+-- V134 GTA-STYLE LONG-DISTANCE TELEPORT TRANSITION
 --==================================================
 -- Visual homage to the supplied character-switch reference. The reference
 -- video's original soundtrack cannot be embedded in a Luau source file.
@@ -4463,6 +4464,36 @@ function H.GTATeleport(character, destination, alwaysAnimate, arrivalAction, act
     end)
 end
 
+
+-- Reverse spy cinematic: run the original, proven Spy cleanup only when
+-- the camera reaches the player's saved location. The GTA transition
+-- retains camera control until its dive completes, then restores Custom.
+do
+    local stopSpyImmediately = H.StopSpy
+    function H.StopSpy()
+        if not Spy.active then return end
+        local savedCharacter = Spy.savedCharacter
+        local savedPivot = Spy.savedPivot
+        if not State.gtaTeleport or not State.gtaCinematicSpy
+            or not savedCharacter or not savedCharacter.Parent
+            or savedCharacter ~= H.Char() or not savedPivot
+            or not H.GTATeleport then
+            stopSpyImmediately()
+            return
+        end
+        -- The spy camera is still following the target. Starting the return
+        -- cinematic before restoring the original body avoids a camera snap.
+        H.GTATeleport(savedCharacter, savedPivot, false,
+            function()
+                stopSpyImmediately()
+                local cam = workspace.CurrentCamera
+                local hum = H.Hum()
+                if cam and hum then
+                    cam.CameraSubject = hum
+                end
+            end, "Spy")
+    end
+end
 
 function H.OpenPlayerProfile(player)
     H.CloseProfile()
@@ -6836,19 +6867,19 @@ Sections.Settings = function()
     end)
 
     H.SectionTitle("Teleport Effects")
-    H.Toggle("GTA VI Cinematic", "gtaTeleport", "All")
-    -- Each target is independently toggleable; dropdown remembers its state.
-    local gtaOptions = H.MakeCard(44)
-    gtaOptions.ClipsDescendants = true
-    local gtaHeader = H.Create("TextButton", {
-        Size = UDim2.new(1, 0, 0, 44), BackgroundTransparency = 1,
-        Text = "  Apply cinematic to", TextColor3 = C.text,
-        TextSize = 13, Font = Enum.Font.GothamSemibold,
-        TextXAlignment = Enum.TextXAlignment.Left, AutoButtonColor = false
-    }, gtaOptions)
-    local gtaArrow = H.Label(gtaOptions, "▾", 17, C.purple, true)
-    gtaArrow.Position = UDim2.new(1, -35, 0, 9)
-    gtaArrow.Size = UDim2.fromOffset(25, 26)
+    -- Expandable settings are INSIDE the same feature card, like Larp cards.
+    local gtaCard = H.Toggle("GTA VI Cinematic", "gtaTeleport", "All")
+    gtaCard.ClipsDescendants = true
+    local gtaArrowButton = H.Create("TextButton", {
+        Name = "GTAOptionsArrow",
+        Position = UDim2.new(1, -151, 0, 11),
+        Size = UDim2.fromOffset(25, 35),
+        BackgroundTransparency = 1,
+        BorderSizePixel = 0,
+        Text = "▾", TextColor3 = C.purple,
+        TextSize = 19, Font = Enum.Font.GothamBold,
+        AutoButtonColor = false, ZIndex = 6
+    }, gtaCard)
     local gtaRows = {
         {"TP", "gtaCinematicTP"},
         {"Spy", "gtaCinematicSpy"},
@@ -6857,11 +6888,12 @@ Sections.Settings = function()
     for i, option in ipairs(gtaRows) do
         local key = option[2]
         local row = H.Create("TextButton", {
-            Position = UDim2.fromOffset(12, 44 + (i - 1) * 38),
+            Position = UDim2.fromOffset(12, 64 + (i - 1) * 38),
             Size = UDim2.new(1, -24, 0, 34),
             BackgroundColor3 = C.selected, BackgroundTransparency = 0.08,
-            BorderSizePixel = 0, Text = "", AutoButtonColor = false
-        }, gtaOptions)
+            BorderSizePixel = 0, Text = "", AutoButtonColor = false,
+            ZIndex = 6
+        }, gtaCard)
         H.Corner(row, 7)
         local label = H.Label(row, option[1], 12, C.text, true)
         label.Position = UDim2.fromOffset(12, 0)
@@ -6878,13 +6910,12 @@ Sections.Settings = function()
             H.Save()
         end)
     end
-    H.Bind(gtaHeader.MouseButton1Click, function()
-        local expanded = gtaOptions.Size.Y.Offset <= 44
-        gtaArrow.Text = expanded and "▴" or "▾"
-        H.Tween(gtaOptions, {Size = UDim2.new(1, 0, 0,
-            expanded and 164 or 44)}, 0.2)
+    H.Bind(gtaArrowButton.MouseButton1Click, function()
+        local expanded = gtaCard.Size.Y.Offset <= 60
+        gtaArrowButton.Text = expanded and "▴" or "▾"
+        H.Tween(gtaCard, {Size = UDim2.new(1, 0, 0,
+            expanded and 182 or 60)}, 0.22)
     end)
-    H.AddEntry(gtaOptions, "GTA VI Cinematic TP Spy Mosquito", "All")
 
     H.SectionTitle("Interface")
 
@@ -7551,7 +7582,7 @@ task.defer(function()
 end)
 
 --==================================================
--- V133 CUSTOM CHAT BUBBLE APPEARANCE
+-- V134 CUSTOM CHAT BUBBLE APPEARANCE
 --==================================================
 -- BubbleChatConfiguration controls the native text bubble shape.
 -- Roblox may restrict the built-in voice microphone; the badge below
@@ -7637,13 +7668,13 @@ _G.KHASTIFY_HUB_CLEANUP = function()
 end
 
 print("====================================")
-print("KHASTIFY'S UNIVERSAL HUB V133")
+print("KHASTIFY'S UNIVERSAL HUB V134")
 print("FRIENDS FILTER / INVISIBLE VISUAL UPDATE")
 print("FAVORITES SYSTEM ADDED")
 print("CHARMS ESP ADDED")
 print("SKELETON ESP ADDED")
 print("THROUGH-WALL ESP ENABLED")
-print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V133")
+print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V134")
 print("V53 MOVEMENT LAYOUT PRESERVED")
 print("CAMERA NAMETAGS SIZE 16")
 print("SPY SYSTEM PRESERVED")
