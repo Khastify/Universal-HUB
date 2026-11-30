@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V127
+    KHASTIFY'S UNIVERSAL HUB V128
 
     NEW:
     - Favorites category
@@ -382,6 +382,7 @@ local State = {
     noclip = false,
     infiniteJump = false,
     clickTP = false,
+    gtaTeleport = false,
     airWalk = false,
     speed = Defaults.speed,
     jump = Defaults.jump,
@@ -399,7 +400,7 @@ local State = {
     uiY = 0.5
 }
 
-local PersistentKeys = {"fly", "flyAnim", "noclip", "infiniteJump", "clickTP", "airWalk", "invisible", "headless", "freeze", "fullbright", "charms", "skeleton", "antiInvis"}
+local PersistentKeys = {"fly", "flyAnim", "noclip", "infiniteJump", "clickTP", "gtaTeleport", "airWalk", "invisible", "headless", "freeze", "fullbright", "charms", "skeleton", "antiInvis"}
 local ESPColors = {charms = Color3.fromRGB(157,91,255), skeleton = Color3.fromRGB(157,91,255)}
 local function ColorToSave(color)
     return {math.floor(color.R*255+0.5),math.floor(color.G*255+0.5),math.floor(color.B*255+0.5)}
@@ -734,7 +735,7 @@ function H.Dash()
 end
 
 --==================================================
--- INVISIBLE V127 - INDEPENDENT CLIENT-SIDE AVATAR
+-- INVISIBLE V128 - INDEPENDENT CLIENT-SIDE AVATAR
 --==================================================
 
 local OFFSET = 11.5
@@ -2548,7 +2549,7 @@ H.Corner(Window, 17)
 H.Stroke(Window, C.border)
 
 --==================================================
--- V127: LOW-OVERHEAD TOPOGRAPHIC BACKGROUND
+-- V128: LOW-OVERHEAD TOPOGRAPHIC BACKGROUND
 -- Adapted from the supplied Python height-field / marching-squares
 -- concept. Pooled UI segments; no per-frame Instance allocation.
 --==================================================
@@ -2796,7 +2797,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v127", 11, C.muted
+    Sidebar, "universal hub v128", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -4038,7 +4039,7 @@ Sections.Commands = function()
                     H.StopFly()
                 end
             else
-                -- Invisible V127 flies using the independent visual rig.
+                -- Invisible V128 flies using the independent visual rig.
                 H.StopFly()
             end
 
@@ -4363,6 +4364,122 @@ function H.OpenPlayerProfile(player)
         statLabels[i]=number
     end
 
+--==================================================
+-- V128 GTA-STYLE LONG-DISTANCE TELEPORT TRANSITION
+--==================================================
+-- Visual homage to the supplied character-switch reference. The reference
+-- video's original soundtrack cannot be embedded in a Luau source file.
+-- Upload licensed/owned sounds and set the optional asset IDs below.
+local GTA_AUDIO = {
+    lift = "", -- rbxassetid://YOUR_UPLOADED_SOUND_ID
+    travel = "",
+    arrival = ""
+}
+local GTAActive = false
+local GTACameraTween
+local GTAEffectObjects = {}
+
+local function GTACleanupVisuals()
+    if GTACameraTween then
+        pcall(function() GTACameraTween:Cancel() end)
+        GTACameraTween = nil
+    end
+    for _, obj in ipairs(GTAEffectObjects) do
+        pcall(function() obj:Destroy() end)
+    end
+    table.clear(GTAEffectObjects)
+end
+
+local function GTASound(id, volume, speed)
+    if type(id) ~= "string" or not id:match("^rbxassetid://%d+$") then return end
+    local sound = Instance.new("Sound")
+    sound.Name = "KHASTIFY_GTA_TeleportSound"
+    sound.SoundId = id
+    sound.Volume = volume or 0.6
+    sound.PlaybackSpeed = speed or 1
+    sound.Parent = game:GetService("SoundService")
+    table.insert(GTAEffectObjects, sound)
+    sound:Play()
+end
+
+local function GTATweenCamera(camera, goal, seconds)
+    GTACameraTween = TweenService:Create(camera,
+        TweenInfo.new(seconds, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut),
+        {CFrame = goal})
+    GTACameraTween:Play()
+    GTACameraTween.Completed:Wait()
+    GTACameraTween = nil
+end
+
+function H.GTATeleport(character, destination)
+    if not character or not character.Parent then return end
+    local root = character:FindFirstChild("HumanoidRootPart")
+    if not root then return end
+    local distance = (root.Position - destination.Position).Magnitude
+    if not State.gtaTeleport or distance <= 200 or GTAActive then
+        character:PivotTo(destination)
+        return
+    end
+    GTAActive = true
+    task.spawn(function()
+        local camera = workspace.CurrentCamera
+        if not camera then
+            character:PivotTo(destination)
+            GTAActive = false
+            return
+        end
+        local previousType = camera.CameraType
+        local previousSubject = camera.CameraSubject
+        local previousFov = camera.FieldOfView
+        local original = root.Position
+        local target = destination.Position
+        local height = math.clamp(distance * 0.35, 160, 520)
+        local blur = Instance.new("BlurEffect")
+        blur.Name = "KHASTIFY_GTA_Blur"
+        blur.Size = 0
+        blur.Parent = Lighting
+        table.insert(GTAEffectObjects, blur)
+        local color = Instance.new("ColorCorrectionEffect")
+        color.Name = "KHASTIFY_GTA_Color"
+        color.Contrast = 0.05
+        color.Saturation = -0.08
+        color.Parent = Lighting
+        table.insert(GTAEffectObjects, color)
+        local function lookDown(position, altitude)
+            local eye = position + Vector3.new(0, altitude, 0)
+            return CFrame.lookAt(eye, position, Vector3.new(0, 0, -1))
+        end
+        local ok, err = pcall(function()
+            camera.CameraType = Enum.CameraType.Scriptable
+            GTASound(GTA_AUDIO.lift, 0.7)
+            local blurUp = TweenService:Create(blur, TweenInfo.new(0.75), {Size = 10})
+            blurUp:Play()
+            GTATweenCamera(camera, lookDown(original, height), 0.95)
+            if not Alive or not character.Parent then return end
+            GTASound(GTA_AUDIO.travel, 0.55)
+            local mid = (original + target) * 0.5
+            GTATweenCamera(camera, lookDown(mid, height * 1.22), 0.42)
+            if not Alive or not character.Parent then return end
+            character:PivotTo(destination)
+            GTATweenCamera(camera, lookDown(target, height), 0.4)
+            GTASound(GTA_AUDIO.arrival, 0.7)
+            local blurDown = TweenService:Create(blur, TweenInfo.new(0.65), {Size = 0})
+            blurDown:Play()
+            GTATweenCamera(camera,
+                CFrame.lookAt(target + Vector3.new(0, 8, 16), target + Vector3.new(0, 2, 0)),
+                0.65)
+        end)
+        if not ok then warn("[KHASTIFY] GTA teleport transition:", err) end
+        if camera and camera.Parent then
+            camera.CameraType = previousType
+            camera.CameraSubject = previousSubject
+            camera.FieldOfView = previousFov
+        end
+        GTACleanupVisuals()
+        GTAActive = false
+    end)
+end
+
     local labels = {"Spy", "TP", "Highlight", "Add Friend", "Copy Profile Link", "Mosquito"}
     local buttons = {}
     for i, label in ipairs(labels) do
@@ -4386,7 +4503,7 @@ function H.OpenPlayerProfile(player)
         if target and character then
             if Spy.active then H.StopSpy() end
             if State.invisible then State.invisible = false; H.SetInvisible(false) end
-            character:PivotTo(target.CFrame * CFrame.new(3,0,0))
+            H.GTATeleport(character, target.CFrame * CFrame.new(3,0,0))
         end
     end)
     H.Bind(buttons[3].MouseButton1Click, function()
@@ -6625,6 +6742,19 @@ Sections.Settings = function()
         })
     end)
 
+    H.SectionTitle("Teleport Effects")
+    H.Toggle("GTA VI Teleport", "gtaTeleport", "All")
+    local gtaInfo = H.MakeCard(61)
+    local gtaLabel = H.Label(gtaInfo,
+        "Cinematic camera switch for Player TP and Click TP", 12, C.text, true)
+    gtaLabel.Position = UDim2.fromOffset(13, 6)
+    gtaLabel.Size = UDim2.new(1, -26, 0, 23)
+    local gtaHint = H.Label(gtaInfo,
+        "Only for distances over 200 studs · sounds require audio IDs", 10, C.muted)
+    gtaHint.Position = UDim2.fromOffset(13, 30)
+    gtaHint.Size = UDim2.new(1, -26, 0, 22)
+    H.AddEntry(gtaInfo, "GTA VI Teleport cinematic 200 studs", "All")
+
     H.SectionTitle("Interface")
 
     H.Feature(
@@ -7006,11 +7136,9 @@ H.Bind(UIS.InputBegan, function(input, processed)
                     local c = H.Char()
 
                     if c then
-                        c:PivotTo(
-                            CFrame.new(
-                                hit.Position
-                                + Vector3.new(0, 3.5, 0)
-                            )
+                        H.GTATeleport(
+                            c,
+                            CFrame.new(hit.Position + Vector3.new(0, 3.5, 0))
                         )
                     end
 
@@ -7287,7 +7415,7 @@ task.defer(function()
 end)
 
 --==================================================
--- V127 CUSTOM CHAT BUBBLE APPEARANCE
+-- V128 CUSTOM CHAT BUBBLE APPEARANCE
 --==================================================
 -- BubbleChatConfiguration controls the native text bubble shape.
 -- Roblox may restrict the built-in voice microphone; the badge below
@@ -7318,6 +7446,8 @@ _G.KHASTIFY_HUB_CLEANUP = function()
         if BubbleConfig then pcall(function() BubbleConfig[property] = value end) end
     end
     Topo.Running = false
+    GTACleanupVisuals()
+    GTAActive = false
     H.StopMosquito()
     Alive = false
     PlayerGeneration += 1
@@ -7370,13 +7500,13 @@ _G.KHASTIFY_HUB_CLEANUP = function()
 end
 
 print("====================================")
-print("KHASTIFY'S UNIVERSAL HUB V127")
+print("KHASTIFY'S UNIVERSAL HUB V128")
 print("FRIENDS FILTER / INVISIBLE VISUAL UPDATE")
 print("FAVORITES SYSTEM ADDED")
 print("CHARMS ESP ADDED")
 print("SKELETON ESP ADDED")
 print("THROUGH-WALL ESP ENABLED")
-print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V127")
+print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V128")
 print("V53 MOVEMENT LAYOUT PRESERVED")
 print("CAMERA NAMETAGS SIZE 16")
 print("SPY SYSTEM PRESERVED")
