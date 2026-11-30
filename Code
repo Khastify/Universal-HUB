@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V87
+    KHASTIFY'S UNIVERSAL HUB V88
 
     NEW:
     - Favorites category
@@ -630,6 +630,7 @@ end
 
 local AirPlatform
 local AirHeight
+local InvisibleActive, VisualRoot
 
 function H.StopAirWalk()
     if AirPlatform then AirPlatform:Destroy() end
@@ -640,7 +641,8 @@ end
 function H.StartAirWalk()
     H.StopAirWalk()
 
-    local r = H.Root()
+    -- Air Walk targets the independent simulated rig during Invisible.
+    local r = (InvisibleActive and VisualRoot) or H.Root()
     if not r then return end
 
     AirHeight = r.Position.Y - 3.2
@@ -670,13 +672,13 @@ function H.Dash()
 end
 
 --==================================================
--- INVISIBLE V87 - INDEPENDENT CLIENT-SIDE AVATAR
+-- INVISIBLE V88 - INDEPENDENT CLIENT-SIDE AVATAR
 --==================================================
 
 local OFFSET = 11.5
-local InvisibleActive = false
+InvisibleActive = false
 local VisualAvatar
-local VisualRoot
+-- VisualRoot is forward-declared for Air Walk.
 local VisualHumanoid
 local InvisibleFloor -- Retained for compatibility with existing ray exclusions.
 local InvisibleIndicator
@@ -1005,6 +1007,7 @@ function H.SetInvisible(enabled)
         end
         H.RestoreTransparency()
         H.RestoreCamera()
+        if State.airWalk then H.StartAirWalk() end
         if State.fly and character and root then H.StartFly() end
         if not State.noclip then H.RestoreCollision() end
         InvisibleSavedPivot = nil
@@ -1092,6 +1095,7 @@ function H.SetInvisible(enabled)
     }, InvisibleIndicator)
 
     InvisibleActive = true
+    if State.airWalk then H.StartAirWalk() end
     if camera then
         camera.CameraType = Enum.CameraType.Custom
         camera.CameraSubject = VisualHumanoid
@@ -2454,7 +2458,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v87", 11, C.muted
+    Sidebar, "universal hub v88", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -3681,7 +3685,7 @@ Sections.Commands = function()
                     H.StopFly()
                 end
             else
-                -- Invisible V87 flies using the independent visual rig.
+                -- Invisible V88 flies using the independent visual rig.
                 H.StopFly()
             end
 
@@ -3716,6 +3720,22 @@ Sections.Commands = function()
 
     H.Toggle("Air Walk", "airWalk", "Movement", function(on)
         if on then H.StartAirWalk() else H.StopAirWalk() end
+    end)
+
+    H.Action("Void", "Movement", "Launch straight down toward the void", function()
+        local root = (InvisibleActive and VisualRoot) or H.Root()
+        if not root then return end
+        local initialRoot = root
+        local elapsed = 0
+        local connection
+        connection = Run.Heartbeat:Connect(function(dt)
+            if not initialRoot.Parent or elapsed >= 1.5 then
+                connection:Disconnect()
+                return
+            end
+            elapsed += dt
+            initialRoot.AssemblyLinearVelocity = Vector3.new(0, -3400, 0)
+        end)
     end)
 
     H.SectionTitle("Character")
@@ -5485,7 +5505,7 @@ H.Bind(Run.Stepped, function()
 end)
 
 H.Bind(Run.Heartbeat, function(dt)
-    local r = H.Root()
+    local r = (InvisibleActive and VisualRoot) or H.Root()
 
     if State.airWalk and AirPlatform and r then
         AirPlatform.Position = Vector3.new(
@@ -5777,13 +5797,13 @@ _G.KHASTIFY_HUB_CLEANUP = function()
 end
 
 print("====================================")
-print("KHASTIFY'S UNIVERSAL HUB V87")
+print("KHASTIFY'S UNIVERSAL HUB V88")
 print("FRIENDS FILTER / INVISIBLE VISUAL UPDATE")
 print("FAVORITES SYSTEM ADDED")
 print("CHARMS ESP ADDED")
 print("SKELETON ESP ADDED")
 print("THROUGH-WALL ESP ENABLED")
-print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V87")
+print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V88")
 print("V53 MOVEMENT LAYOUT PRESERVED")
 print("CAMERA NAMETAGS SIZE 16")
 print("SPY SYSTEM PRESERVED")
