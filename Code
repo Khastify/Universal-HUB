@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V99
+    KHASTIFY'S UNIVERSAL HUB V100
 
     NEW:
     - Favorites category
@@ -704,7 +704,7 @@ function H.Dash()
 end
 
 --==================================================
--- INVISIBLE V99 - INDEPENDENT CLIENT-SIDE AVATAR
+-- INVISIBLE V100 - INDEPENDENT CLIENT-SIDE AVATAR
 --==================================================
 
 local OFFSET = 11.5
@@ -2491,7 +2491,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v99", 11, C.muted
+    Sidebar, "universal hub v100", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -3729,7 +3729,7 @@ Sections.Commands = function()
                     H.StopFly()
                 end
             else
-                -- Invisible V99 flies using the independent visual rig.
+                -- Invisible V100 flies using the independent visual rig.
                 H.StopFly()
             end
 
@@ -3859,10 +3859,9 @@ UpdateSpyButtons = function()
 
         if button and button.Parent then
             button.Text = "Spy"
-            button.TextColor3 = C.text
+            button.TextColor3 = C.purple
 
-            button.BackgroundColor3 =
-                data.expanded and C.card or C.selected
+            button.BackgroundColor3 = C.hover
         end
     end
 end
@@ -5101,60 +5100,95 @@ local function LarpCharacter()
     return LP.Character
 end
 
-local function LarpRefreshAppearance()
+local function LarpLoadAccessory(item)
     local character = LarpCharacter()
     local humanoid = character and character:FindFirstChildOfClass("Humanoid")
     if not humanoid then return false, "Character not ready" end
 
-    if LarpDescriptionCharacter ~= character then
-        LarpDescriptionCharacter = character
-        local ok, base = pcall(function()
-            return humanoid:GetAppliedDescription()
-        end)
-        if not ok or not base then return false, "Unable to read avatar appearance" end
-        LarpDescriptionBase = base
+    -- Reuse an already-equipped local accessory if the rig changed.
+    if item.instance and item.instance.Parent == character then return true end
+    if item.instance then pcall(function() item.instance:Destroy() end) end
+    item.instance = nil
+
+    -- Roblox's ApplyDescription is often restricted in client contexts.
+    -- Load the actual accessory instance and attach it to the local rig.
+    local accessory
+    local errors = {}
+    local ok, assets = pcall(function()
+        return game:GetObjects("rbxassetid://" .. tostring(item.id))
+    end)
+    if ok and type(assets) == "table" then
+        for _, asset in ipairs(assets) do
+            if asset:IsA("Accessory") then
+                accessory = asset
+            elseif not accessory then
+                accessory = asset:FindFirstChildWhichIsA("Accessory", true)
+                if accessory then accessory.Parent = nil end
+            end
+            if asset ~= accessory then pcall(function() asset:Destroy() end) end
+            if accessory then break end
+        end
+    else
+        errors[#errors + 1] = "GetObjects unavailable"
     end
 
-    local description = LarpDescriptionBase:Clone()
-    local existing = description:GetAccessories(true)
-    local present = {}
-    for _, accessory in ipairs(existing) do
-        present[accessory.AssetId] = true
-    end
-    for _, item in ipairs(LarpItems) do
-        if item.enabled and not present[item.id] then
-            local kind = LarpAccessoryTypes[item.assetTypeId]
-            if kind then
-                existing[#existing + 1] = {
-                    AssetId = item.id,
-                    AccessoryType = kind,
-                    IsLayered = item.assetTypeId >= 64,
-                    Order = #existing + 1
-                }
-                present[item.id] = true
-            end
+    if not accessory then
+        local loaded, container = pcall(function()
+            return InsertService:LoadAsset(item.id)
+        end)
+        if loaded and container then
+            accessory = container:FindFirstChildWhichIsA("Accessory", true)
+            if accessory then accessory.Parent = nil end
+            container:Destroy()
+        else
+            errors[#errors + 1] = "InsertService unavailable"
         end
     end
-    local ok, err = pcall(function()
-        description:SetAccessories(existing, true)
-        humanoid:ApplyDescription(description)
+
+    if not accessory then
+        return false, "Asset loading blocked by this experience/executor"
+    end
+
+    local attached, attachError = pcall(function()
+        humanoid:AddAccessory(accessory)
     end)
-    description:Destroy()
-    if not ok then return false, tostring(err) end
+    if not attached or accessory.Parent ~= character then
+        pcall(function() accessory:Destroy() end)
+        return false, "Accessory attachment failed: " .. tostring(attachError)
+    end
+
+    item.instance = accessory
+    return true
+end
+
+local function LarpRefreshAppearance()
+    -- Keep the base appearance intact. Apply only the enabled local
+    -- accessories, rather than rebuilding the whole avatar description.
+    for _, item in ipairs(LarpItems) do
+        if item.enabled then
+            local ok, err = LarpLoadAccessory(item)
+            if not ok then return false, err end
+        elseif item.instance then
+            pcall(function() item.instance:Destroy() end)
+            item.instance = nil
+        end
+    end
     return true
 end
 
 local function LarpRemove(item)
     item.enabled = false
-    local ok, err = LarpRefreshAppearance()
+    if item.instance then
+        pcall(function() item.instance:Destroy() end)
+        item.instance = nil
+    end
     LarpSave()
-    return ok, err
+    return true
 end
 
 local function LarpApply(item)
-    item.enabled = true
-    local ok, err = LarpRefreshAppearance()
-    if not ok then item.enabled = false end
+    local ok, err = LarpLoadAccessory(item)
+    if ok then item.enabled = true end
     LarpSave()
     return ok, err
 end
@@ -5193,7 +5227,7 @@ local function LarpRender()
             Position = UDim2.new(1, -87, 0.5, -15),
             Size = UDim2.fromOffset(76, 30),
             Text = LarpRemoveMode and "Remove" or (item.enabled and "ON" or "OFF"),
-            TextColor3 = C.text,
+            TextColor3 = LarpRemoveMode and Color3.fromRGB(255, 255, 255) or C.purple,
             Font = Enum.Font.GothamBold,
             TextSize = 12,
             BackgroundColor3 = LarpRemoveMode and Color3.fromRGB(130, 33, 44) or (item.enabled and C.purple or C.hover),
@@ -5216,7 +5250,7 @@ local function LarpRender()
                 LarpRemove(item)
             else
                 local ok, err = LarpApply(item)
-                if not ok then LarpStatus(err) end
+                if not ok then LarpStatus(err); warn("[KHASTIFY Larp] " .. tostring(err)) end
             end
             LarpRender()
             H.Filter()
@@ -5379,7 +5413,7 @@ local function LarpBuildControls()
     status.Position = UDim2.fromOffset(89, 3)
     status.Size = UDim2.new(1, -178, 0, 29)
     status.TextXAlignment = Enum.TextXAlignment.Center
-    status.Visible = false
+    status.Visible = true
     LarpControls = {frame = bar, status = status}
     H.Bind(plus.MouseButton1Click, LarpPrompt)
     H.Bind(minus.MouseButton1Click, function()
@@ -6273,13 +6307,13 @@ _G.KHASTIFY_HUB_CLEANUP = function()
 end
 
 print("====================================")
-print("KHASTIFY'S UNIVERSAL HUB V99")
+print("KHASTIFY'S UNIVERSAL HUB V100")
 print("FRIENDS FILTER / INVISIBLE VISUAL UPDATE")
 print("FAVORITES SYSTEM ADDED")
 print("CHARMS ESP ADDED")
 print("SKELETON ESP ADDED")
 print("THROUGH-WALL ESP ENABLED")
-print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V99")
+print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V100")
 print("V53 MOVEMENT LAYOUT PRESERVED")
 print("CAMERA NAMETAGS SIZE 16")
 print("SPY SYSTEM PRESERVED")
