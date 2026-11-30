@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V98
+    KHASTIFY'S UNIVERSAL HUB V99
 
     NEW:
     - Favorites category
@@ -704,7 +704,7 @@ function H.Dash()
 end
 
 --==================================================
--- INVISIBLE V98 - INDEPENDENT CLIENT-SIDE AVATAR
+-- INVISIBLE V99 - INDEPENDENT CLIENT-SIDE AVATAR
 --==================================================
 
 local OFFSET = 11.5
@@ -2491,7 +2491,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v98", 11, C.muted
+    Sidebar, "universal hub v99", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -2539,6 +2539,17 @@ local Minimize = H.Create("TextButton", {
 }, Topbar)
 
 --==================================================
+-- Shared Larp-style outlined action button treatment.
+function H.ActionButtonStyle(button, radius)
+    button.BackgroundColor3 = C.hover
+    button.TextColor3 = C.purple
+    button.BorderSizePixel = 0
+    button.AutoButtonColor = false
+    H.Corner(button, radius or 10)
+    H.Stroke(button, C.purple)
+    return button
+end
+
 -- HEADER STOP SPY
 --==================================================
 
@@ -2560,20 +2571,19 @@ local HeaderStopSpy = H.Create("TextButton", {
     ZIndex = 5
 }, Topbar)
 
-H.Corner(HeaderStopSpy, 7)
+H.ActionButtonStyle(HeaderStopSpy, 10)
 
 H.Bind(HeaderStopSpy.MouseEnter, function()
     if HeaderStopSpy.Visible then
         H.Tween(HeaderStopSpy, {
-            BackgroundColor3 =
-                Color3.fromRGB(175, 118, 255)
+            BackgroundColor3 = C.selected
         }, 0.15)
     end
 end)
 
 H.Bind(HeaderStopSpy.MouseLeave, function()
     H.Tween(HeaderStopSpy, {
-        BackgroundColor3 = C.purple
+        BackgroundColor3 = C.hover
     }, 0.15)
 end)
 
@@ -2596,14 +2606,14 @@ local HeaderStopMosquito = H.Create("TextButton", {
     Visible = false,
     ZIndex = 5
 }, Topbar)
-H.Corner(HeaderStopMosquito, 7)
+H.ActionButtonStyle(HeaderStopMosquito, 10)
 H.Bind(HeaderStopMosquito.MouseEnter, function()
     if HeaderStopMosquito.Visible then
-        H.Tween(HeaderStopMosquito, {BackgroundColor3 = Color3.fromRGB(175,118,255)}, 0.15)
+        H.Tween(HeaderStopMosquito, {BackgroundColor3 = C.selected}, 0.15)
     end
 end)
 H.Bind(HeaderStopMosquito.MouseLeave, function()
-    H.Tween(HeaderStopMosquito, {BackgroundColor3 = C.purple}, 0.15)
+    H.Tween(HeaderStopMosquito, {BackgroundColor3 = C.hover}, 0.15)
 end)
 H.Bind(HeaderStopMosquito.MouseButton1Click, function()
     H.StopMosquito()
@@ -3719,7 +3729,7 @@ Sections.Commands = function()
                     H.StopFly()
                 end
             else
-                -- Invisible V98 flies using the independent visual rig.
+                -- Invisible V99 flies using the independent visual rig.
                 H.StopFly()
             end
 
@@ -4043,7 +4053,7 @@ function H.OpenPlayerProfile(player)
             Text = label, TextColor3 = C.text, Font = Enum.Font.GothamBold,
             TextSize = label == "Copy Profile Link" and 10 or 12, AutoButtonColor = false
         }, body)
-        H.Corner(button,7)
+        H.ActionButtonStyle(button, 9)
         buttons[i] = button
     end
     H.Bind(buttons[1].MouseButton1Click, function() H.ToggleSpy(player) end)
@@ -4265,13 +4275,13 @@ function H.MakePlayerCard(player, order)
         Font = Enum.Font.GothamBold, TextSize = 11, AutoButtonColor = false,
         ZIndex = 3
     }, card)
-    H.Corner(profileButton, 7)
+    H.ActionButtonStyle(profileButton, 9)
     local profileHovered = false
     local profileExpanded = false
     local function UpdateProfileButtonColor()
         -- Match the TP/Mosquito/Spy button backgrounds in each card state.
-        local background = profileExpanded and C.card or C.selected
-        local foreground = profileHovered and C.text or C.purple
+        local background = profileHovered and C.selected or C.hover
+        local foreground = C.purple
         H.Tween(profileButton, {
             BackgroundColor3 = background,
             TextColor3 = foreground
@@ -4309,7 +4319,7 @@ function H.MakePlayerCard(player, order)
             AutoButtonColor = false
         }, actions)
 
-        H.Corner(button, 7)
+        H.ActionButtonStyle(button, 9)
         H.Bind(button.MouseButton1Click, callback)
 
         return button
@@ -5186,7 +5196,7 @@ local function LarpRender()
             TextColor3 = C.text,
             Font = Enum.Font.GothamBold,
             TextSize = 12,
-            BackgroundColor3 = LarpRemoveMode and C.hover or (item.enabled and C.purple or C.hover),
+            BackgroundColor3 = LarpRemoveMode and Color3.fromRGB(130, 33, 44) or (item.enabled and C.purple or C.hover),
             BorderSizePixel = 0,
             AutoButtonColor = false
         }, card)
@@ -5340,11 +5350,9 @@ local function LarpBuildControls()
     local bar = H.Create("Frame", {
         Position = UDim2.fromOffset(17, 132),
         Size = UDim2.new(1, -34, 0, 35),
-        BackgroundColor3 = C.card,
+        BackgroundTransparency = 1,
         BorderSizePixel = 0
     }, Main)
-    H.Corner(bar, 9)
-    H.Stroke(bar, C.border)
     local plus = H.Create("TextButton", {
         Size = UDim2.fromOffset(84, 31),
         Position = UDim2.fromOffset(0, 2),
@@ -5371,6 +5379,7 @@ local function LarpBuildControls()
     status.Position = UDim2.fromOffset(89, 3)
     status.Size = UDim2.new(1, -178, 0, 29)
     status.TextXAlignment = Enum.TextXAlignment.Center
+    status.Visible = false
     LarpControls = {frame = bar, status = status}
     H.Bind(plus.MouseButton1Click, LarpPrompt)
     H.Bind(minus.MouseButton1Click, function()
@@ -6264,13 +6273,13 @@ _G.KHASTIFY_HUB_CLEANUP = function()
 end
 
 print("====================================")
-print("KHASTIFY'S UNIVERSAL HUB V98")
+print("KHASTIFY'S UNIVERSAL HUB V99")
 print("FRIENDS FILTER / INVISIBLE VISUAL UPDATE")
 print("FAVORITES SYSTEM ADDED")
 print("CHARMS ESP ADDED")
 print("SKELETON ESP ADDED")
 print("THROUGH-WALL ESP ENABLED")
-print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V98")
+print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V99")
 print("V53 MOVEMENT LAYOUT PRESERVED")
 print("CAMERA NAMETAGS SIZE 16")
 print("SPY SYSTEM PRESERVED")
