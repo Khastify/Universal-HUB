@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V72
+    KHASTIFY'S UNIVERSAL HUB V73
 
     NEW:
     - Favorites category
@@ -1385,8 +1385,9 @@ end)
 
 local NametagSystem = {
     enabled = true,
-    maxDistance = 100, -- Roblox-style display range, measured from the camera.
-    startDistance = 0,
+    maxDistance = 140, -- Fade finishes 40 studs beyond the usual 100-stud range.
+    startDistance = 100, -- Fade starts at the normal display cutoff.
+    originalNameSettings = {},
     textSize = 16,
     tags = {},
     originalDisplays = {},
@@ -1396,8 +1397,8 @@ local NametagSystem = {
     hiddenNativeTags = {}
 }
 
--- V72: keep the normal Roblox-style 100-stud name range, but measure it
--- from the active camera instead of the local character so Spy follows it.
+-- V73: camera-based DisplayNames with 100-140 stud fade.
+-- Hide the default Humanoid nametag locally to avoid duplicate labels.
 
 function H.RemoveNametag(player)
     local data = NametagSystem.tags[player]
@@ -1424,6 +1425,15 @@ function H.CreateNametag(player)
         character:FindFirstChildOfClass("Humanoid")
 
     if not head or not humanoid then return end
+
+    -- Preserve the game's original Humanoid nametag setting for cleanup.
+    -- This is a local visual change; it does not alter other clients.
+    if not NametagSystem.originalNameSettings[humanoid] then
+        NametagSystem.originalNameSettings[humanoid] = {
+            displayDistanceType = humanoid.DisplayDistanceType
+        }
+    end
+    humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
 
     local billboard = H.Create("BillboardGui", {
         Name = "KHASTIFY_CameraNametag",
@@ -1530,7 +1540,21 @@ function H.UpdateNametags()
             local distance =
                 (cameraPosition - data.head.Position).Magnitude
 
-            local withinRange = distance <= NametagSystem.maxDistance
+            local withinRange = distance < NametagSystem.maxDistance
+
+            -- Games may reset humanoid nametag settings after spawning.
+            -- Reapply the local suppression while our custom tag is active.
+            if data.humanoid.DisplayDistanceType ~= Enum.HumanoidDisplayDistanceType.None then
+                data.humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+            end
+
+            local fade = math.clamp(
+                (distance - NametagSystem.startDistance) /
+                (NametagSystem.maxDistance - NametagSystem.startDistance),
+                0, 1
+            )
+            data.label.TextTransparency = fade
+            data.label.TextStrokeTransparency = 0.45 + 0.55 * fade
 
             local alive = data.humanoid.Health > 0
 
@@ -1573,6 +1597,15 @@ function H.CleanupNametags()
         H.RemoveNametag(player)
     end
 
+    -- Restore each Humanoid's original native nametag behavior.
+    for humanoid, settings in pairs(NametagSystem.originalNameSettings) do
+        if humanoid and humanoid.Parent then
+            pcall(function()
+                humanoid.DisplayDistanceType = settings.displayDistanceType
+            end)
+        end
+        NametagSystem.originalNameSettings[humanoid] = nil
+    end
 end
 
 for _, player in ipairs(Players:GetPlayers()) do
@@ -1582,6 +1615,10 @@ end
 H.Bind(Players.PlayerAdded, H.SetupNametagPlayer)
 
 H.Bind(Players.PlayerRemoving, function(player)
+    local data = NametagSystem.tags[player]
+    if data and data.humanoid then
+        NametagSystem.originalNameSettings[data.humanoid] = nil
+    end
     H.RemoveNametag(player)
 
     local connection =
@@ -2194,7 +2231,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v72", 11, C.muted
+    Sidebar, "universal hub v73", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -3637,7 +3674,7 @@ function H.OpenAccessoryViewer(player)
     local close=H.Create("TextButton",{Position=UDim2.new(1,-38,0,7),Size=UDim2.fromOffset(29,29),BackgroundTransparency=1,Text="×",TextColor3=C.muted,TextSize=24},header)
     H.Bind(close.MouseButton1Click,H.CloseAccessoryViewer)
 
-    -- V72: drag the Accessories popup independently from the main hub.
+    -- V73: drag the Accessories popup independently from the main hub.
     local dragging, dragStart, dragOrigin = false, nil, nil
     H.Bind(header.InputBegan, function(input)
         if input.UserInputType == Enum.UserInputType.MouseButton1 then
@@ -5633,7 +5670,7 @@ _G.KHASTIFY_HUB_CLEANUP = function()
 end
 
 print("====================================")
-print("KHASTIFY'S UNIVERSAL HUB V72")
+print("KHASTIFY'S UNIVERSAL HUB V73")
 print("ACCESSORY VIEWER / FRIENDS FILTER / MIMIC ADDED")
 print("FAVORITES SYSTEM ADDED")
 print("CHARMS ESP ADDED")
