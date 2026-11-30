@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V131
+    KHASTIFY'S UNIVERSAL HUB V132
 
     NEW:
     - Favorites category
@@ -735,7 +735,7 @@ function H.Dash()
 end
 
 --==================================================
--- INVISIBLE V131 - INDEPENDENT CLIENT-SIDE AVATAR
+-- INVISIBLE V132 - INDEPENDENT CLIENT-SIDE AVATAR
 --==================================================
 
 local OFFSET = 11.5
@@ -2549,7 +2549,7 @@ H.Corner(Window, 17)
 H.Stroke(Window, C.border)
 
 --==================================================
--- V131: LOW-OVERHEAD TOPOGRAPHIC BACKGROUND
+-- V132: LOW-OVERHEAD TOPOGRAPHIC BACKGROUND
 -- Adapted from the supplied Python height-field / marching-squares
 -- concept. Pooled UI segments; no per-frame Instance allocation.
 --==================================================
@@ -2797,7 +2797,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v131", 11, C.muted
+    Sidebar, "universal hub v132", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -4039,7 +4039,7 @@ Sections.Commands = function()
                     H.StopFly()
                 end
             else
-                -- Invisible V131 flies using the independent visual rig.
+                -- Invisible V132 flies using the independent visual rig.
                 H.StopFly()
             end
 
@@ -4275,7 +4275,7 @@ function H.ClearProfileHighlight()
 end
 
 --==================================================
--- V131 GTA-STYLE LONG-DISTANCE TELEPORT TRANSITION
+-- V132 GTA-STYLE LONG-DISTANCE TELEPORT TRANSITION
 --==================================================
 -- Visual homage to the supplied character-switch reference. The reference
 -- video's original soundtrack cannot be embedded in a Luau source file.
@@ -6606,18 +6606,38 @@ local function LarpBuildControls()
     end)
 end
 
-task.defer(function()
-    if not Alive then return end
-    if not LP.Character then LP.CharacterAdded:Wait() end
-    task.wait(2)
+-- Restore each enabled 3D asset independently.  One slow catalog request
+-- must not block the other accessories from appearing on the avatar.
+-- The actual mesh, attachment weld, and saved offsets are unchanged.
+function H.LarpRestoreFast(expectedCharacter)
     if not Alive then return end
     for _, item in ipairs(LarpItems) do
         if item.enabled then
-            local ok, err = LarpRefreshAppearance()
-            if not ok then warn("[KHASTIFY Larp] Restore:", err) end
-            break
+            task.spawn(function()
+                if not Alive or not item.enabled then return end
+                local character = LarpCharacter()
+                if expectedCharacter and character ~= expectedCharacter then return end
+                if not character then return end
+                local humanoid = character:FindFirstChildOfClass("Humanoid")
+                    or character:WaitForChild("Humanoid", 10)
+                if not humanoid or not Alive or not item.enabled then return end
+                if expectedCharacter and LarpCharacter() ~= expectedCharacter then return end
+                local ok, success, err = pcall(LarpLoadAccessory, item)
+                if not ok then
+                    warn("[KHASTIFY Larp] Restore:", tostring(success))
+                elseif not success then
+                    warn("[KHASTIFY Larp] Restore:", tostring(err))
+                end
+            end)
         end
     end
+end
+
+task.defer(function()
+    if not Alive then return end
+    local character = LP.Character or LP.CharacterAdded:Wait()
+    if not Alive then return end
+    H.LarpRestoreFast(character)
 end)
 
 Sections.Larp = function()
@@ -7404,6 +7424,10 @@ H.Bind(LP.CharacterAdded, function(c)
     if State.fly then
         H.StartFly()
     end
+    -- Reattach saved local Larp accessories on the new character.
+    if Alive and LP.Character == c then
+        H.LarpRestoreFast(c)
+    end
 end)
 
 --==================================================
@@ -7443,7 +7467,7 @@ task.defer(function()
 end)
 
 --==================================================
--- V131 CUSTOM CHAT BUBBLE APPEARANCE
+-- V132 CUSTOM CHAT BUBBLE APPEARANCE
 --==================================================
 -- BubbleChatConfiguration controls the native text bubble shape.
 -- Roblox may restrict the built-in voice microphone; the badge below
@@ -7529,13 +7553,13 @@ _G.KHASTIFY_HUB_CLEANUP = function()
 end
 
 print("====================================")
-print("KHASTIFY'S UNIVERSAL HUB V131")
+print("KHASTIFY'S UNIVERSAL HUB V132")
 print("FRIENDS FILTER / INVISIBLE VISUAL UPDATE")
 print("FAVORITES SYSTEM ADDED")
 print("CHARMS ESP ADDED")
 print("SKELETON ESP ADDED")
 print("THROUGH-WALL ESP ENABLED")
-print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V131")
+print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V132")
 print("V53 MOVEMENT LAYOUT PRESERVED")
 print("CAMERA NAMETAGS SIZE 16")
 print("SPY SYSTEM PRESERVED")
