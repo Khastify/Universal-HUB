@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V71
+    KHASTIFY'S UNIVERSAL HUB V72
 
     NEW:
     - Favorites category
@@ -1385,8 +1385,8 @@ end)
 
 local NametagSystem = {
     enabled = true,
-    maxDistance = math.huge,
-    startDistance = 0, -- V71: camera-referenced usernames at any distance.
+    maxDistance = 100, -- Roblox-style display range, measured from the camera.
+    startDistance = 0,
     textSize = 16,
     tags = {},
     originalDisplays = {},
@@ -1396,8 +1396,8 @@ local NametagSystem = {
     hiddenNativeTags = {}
 }
 
--- Native game nametags remain untouched. KHASTIFY names appear only
--- beyond the fixed 50-stud threshold, until the 100-stud maximum.
+-- V72: keep the normal Roblox-style 100-stud name range, but measure it
+-- from the active camera instead of the local character so Spy follows it.
 
 function H.RemoveNametag(player)
     local data = NametagSystem.tags[player]
@@ -1440,7 +1440,7 @@ function H.CreateNametag(player)
         Name = "DisplayName",
         BackgroundTransparency = 1,
         Size = UDim2.fromScale(1, 1),
-        Text = "@" .. player.Name,
+        Text = player.DisplayName,
         TextColor3 = Color3.fromRGB(255, 255, 255),
         TextStrokeColor3 = Color3.fromRGB(0, 0, 0),
         TextStrokeTransparency = 0.45,
@@ -1530,7 +1530,7 @@ function H.UpdateNametags()
             local distance =
                 (cameraPosition - data.head.Position).Magnitude
 
-            local withinRange = true
+            local withinRange = distance <= NametagSystem.maxDistance
 
             local alive = data.humanoid.Health > 0
 
@@ -1544,8 +1544,8 @@ function H.UpdateNametags()
                 data.gui.Enabled = shouldShow
             end
 
-            if data.label.Text ~= ("@" .. player.Name) then
-                data.label.Text = "@" .. player.Name
+            if data.label.Text ~= player.DisplayName then
+                data.label.Text = player.DisplayName
             end
 
 
@@ -2194,7 +2194,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v71", 11, C.muted
+    Sidebar, "universal hub v72", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -3636,6 +3636,30 @@ function H.OpenAccessoryViewer(player)
     local title=H.Label(header,"ACCESSORIES · @"..player.Name,13,C.text,true); title.Position=UDim2.fromOffset(15,0); title.Size=UDim2.new(1,-60,1,0)
     local close=H.Create("TextButton",{Position=UDim2.new(1,-38,0,7),Size=UDim2.fromOffset(29,29),BackgroundTransparency=1,Text="×",TextColor3=C.muted,TextSize=24},header)
     H.Bind(close.MouseButton1Click,H.CloseAccessoryViewer)
+
+    -- V72: drag the Accessories popup independently from the main hub.
+    local dragging, dragStart, dragOrigin = false, nil, nil
+    H.Bind(header.InputBegan, function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 then
+            dragging = true
+            dragStart = input.Position
+            dragOrigin = panel.Position
+        end
+    end)
+    H.Bind(UIS.InputChanged, function(input)
+        if dragging and input.UserInputType == Enum.UserInputType.MouseMovement and panel.Parent then
+            local delta = input.Position - dragStart
+            panel.Position = UDim2.new(
+                dragOrigin.X.Scale, dragOrigin.X.Offset + delta.X,
+                dragOrigin.Y.Scale, dragOrigin.Y.Offset + delta.Y
+            )
+        end
+    end)
+    H.Bind(UIS.InputEnded, function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 then
+            dragging = false
+        end
+    end)
     local list=H.Create("ScrollingFrame",{Position=UDim2.fromOffset(12,55),Size=UDim2.new(1,-24,1,-67),BackgroundTransparency=1,BorderSizePixel=0,ScrollBarThickness=3,ScrollBarImageColor3=C.purple,CanvasSize=UDim2.fromOffset(0,0)},panel)
     local layout=H.Create("UIListLayout",{Padding=UDim.new(0,8),SortOrder=Enum.SortOrder.LayoutOrder},list)
     local status=H.Label(list,"Loading worn items...",12,C.muted); status.Size=UDim2.new(1,-8,0,30)
@@ -5609,7 +5633,7 @@ _G.KHASTIFY_HUB_CLEANUP = function()
 end
 
 print("====================================")
-print("KHASTIFY'S UNIVERSAL HUB V71")
+print("KHASTIFY'S UNIVERSAL HUB V72")
 print("ACCESSORY VIEWER / FRIENDS FILTER / MIMIC ADDED")
 print("FAVORITES SYSTEM ADDED")
 print("CHARMS ESP ADDED")
