@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V104
+    KHASTIFY'S UNIVERSAL HUB V105
 
     NEW:
     - Favorites category
@@ -244,20 +244,11 @@ function H.DrawServers(parent, color)
 end
 
 function H.DrawLarp(parent, color)
-    -- Standalone dollar sign, built from the same 7-8 unit strokes as
-    -- the Players, Commands and Servers icons (120-unit icon canvas).
-    H.IconLine(parent, 60, 12, 60, 108, color, 8)
-    H.IconLine(parent, 83, 28, 73, 20, color, 8)
-    H.IconLine(parent, 73, 20, 48, 20, color, 8)
-    H.IconLine(parent, 48, 20, 33, 32, color, 8)
-    H.IconLine(parent, 33, 32, 33, 45, color, 8)
-    H.IconLine(parent, 33, 45, 45, 56, color, 8)
-    H.IconLine(parent, 45, 56, 75, 64, color, 8)
-    H.IconLine(parent, 75, 64, 87, 77, color, 8)
-    H.IconLine(parent, 87, 77, 85, 90, color, 8)
-    H.IconLine(parent, 85, 90, 73, 100, color, 8)
-    H.IconLine(parent, 73, 100, 46, 100, color, 8)
-    H.IconLine(parent, 46, 100, 33, 92, color, 8)
+    -- A clean diamond using the same 8-unit rounded strokes as other icons.
+    H.IconLine(parent, 60, 12, 105, 60, color, 8)
+    H.IconLine(parent, 105, 60, 60, 108, color, 8)
+    H.IconLine(parent, 60, 108, 15, 60, color, 8)
+    H.IconLine(parent, 15, 60, 60, 12, color, 8)
 end
 
 local IconDrawers = {
@@ -690,7 +681,7 @@ function H.Dash()
 end
 
 --==================================================
--- INVISIBLE V104 - INDEPENDENT CLIENT-SIDE AVATAR
+-- INVISIBLE V105 - INDEPENDENT CLIENT-SIDE AVATAR
 --==================================================
 
 local OFFSET = 11.5
@@ -2477,7 +2468,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v104", 11, C.muted
+    Sidebar, "universal hub v105", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -3715,7 +3706,7 @@ Sections.Commands = function()
                     H.StopFly()
                 end
             else
-                -- Invisible V104 flies using the independent visual rig.
+                -- Invisible V105 flies using the independent visual rig.
                 H.StopFly()
             end
 
@@ -5226,53 +5217,88 @@ local function LarpLoadBodyPart(item)
     if not category or category == "Face" then
         return false, "This body-part type is not yet supported"
     end
-    local success, assets = pcall(function()
+
+    local assets
+    local success, result = pcall(function()
         return game:GetObjects("rbxassetid://" .. tostring(item.id))
     end)
-    if not success or type(assets) ~= "table" or #assets == 0 then
-        return false, "Body-part 3D asset unavailable locally"
+    if success and type(result) == "table" and #result > 0 then
+        assets = result
+    else
+        local loaded, container = pcall(function()
+            return InsertService:LoadAsset(item.id)
+        end)
+        if loaded and container then assets = {container} end
     end
-    local sourceParts = {}
-    local names = LarpBodyPartNames[category] or {}
-    for _, asset in ipairs(assets) do
-        for _, part in ipairs(asset:GetDescendants()) do
-            if part:IsA("MeshPart") then sourceParts[part.Name] = part end
+    if not assets then
+        return false, "Body-part asset cannot be loaded by this client"
+    end
+
+    local sourceParts, anyMesh, characterMesh = {}, nil, nil
+    local function examine(part)
+        if part:IsA("MeshPart") or part:IsA("Part") then
+            sourceParts[part.Name] = part
+            if part:IsA("MeshPart") or part:FindFirstChildWhichIsA("SpecialMesh") then
+                anyMesh = anyMesh or part
+            end
+        elseif part:IsA("CharacterMesh") then
+            characterMesh = characterMesh or part
         end
-        if asset:IsA("MeshPart") then sourceParts[asset.Name] = asset end
     end
+    for _, asset in ipairs(assets) do
+        examine(asset)
+        for _, descendant in ipairs(asset:GetDescendants()) do examine(descendant) end
+    end
+
     local changes = {}
+    local names = LarpBodyPartNames[category] or {}
+    local function preview(target, source)
+        if not target or not target:IsA("BasePart") or not source then return end
+        local overlay = source:Clone()
+        overlay.Name = "KHASTIFY_LocalBodyPreview_" .. target.Name
+        overlay.Anchored = false
+        overlay.CanCollide = false
+        overlay.CanTouch = false
+        overlay.CanQuery = false
+        overlay.Massless = true
+        overlay.Size = target.Size
+        overlay.CFrame = target.CFrame
+        overlay.Parent = character
+        local weld = Instance.new("WeldConstraint")
+        weld.Part0 = target
+        weld.Part1 = overlay
+        weld.Parent = overlay
+        table.insert(changes, {
+            part = target, overlay = overlay,
+            transparency = target.LocalTransparencyModifier
+        })
+        target.LocalTransparencyModifier = 1
+    end
+
     for _, name in ipairs(names) do
         local target = character:FindFirstChild(name)
         local source = sourceParts[name]
-        if not source and category == "Head" then
-            for _, candidate in pairs(sourceParts) do source = candidate; break end
+        -- Many catalog body-part assets contain a single named MeshPart,
+        -- rather than an entire R15 limb model.
+        if not source and anyMesh and (category == "Head" or #names == 1) then
+            source = anyMesh
         end
-        if target and target:IsA("BasePart") and source then
-            local overlay = source:Clone()
-            overlay.Name = "KHASTIFY_LocalBodyPreview_" .. name
-            overlay.Anchored = false
-            overlay.CanCollide = false
-            overlay.CanTouch = false
-            overlay.CanQuery = false
-            overlay.Massless = true
-            overlay.Size = target.Size
-            overlay.CFrame = target.CFrame
-            overlay.Parent = character
-            local weld = Instance.new("WeldConstraint")
-            weld.Part0 = target
-            weld.Part1 = overlay
-            weld.Parent = overlay
-            table.insert(changes, {
-                part = target,
-                overlay = overlay,
-                transparency = target.LocalTransparencyModifier
-            })
-            target.LocalTransparencyModifier = 1
-        end
+        if target and source then preview(target, source) end
     end
+
+    -- Single-part heads and single-mesh limbs can be represented locally.
+    -- A multi-segment R15 limb needs matching segments to avoid overlays
+    -- that distort the user's existing arm/leg geometry.
+    if #changes == 0 and anyMesh then
+        local targetName = category == "Head" and "Head" or names[1]
+        preview(character:FindFirstChild(targetName), anyMesh)
+    end
+
     for _, asset in ipairs(assets) do pcall(function() asset:Destroy() end) end
     if #changes == 0 then
-        return false, "Body-part asset has no matching R15 mesh for this rig"
+        return false, characterMesh and
+            "This body part uses CharacterMesh; local mesh replacement unavailable" or
+            "No compatible 3D body-part mesh found in this asset"
     end
     item._bodyCharacter = character
     item._bodyChanges = changes
@@ -5418,7 +5444,7 @@ local function LarpRender()
         idLabel.Size = UDim2.new(1, -168, 0, 16)
 
         local toggle = H.Create("TextButton", {
-            Position = UDim2.new(1, -120, 0, 17),
+            Position = UDim2.new(1, -120, 0, 24),
             Size = UDim2.fromOffset(76, 30),
             Text = LarpRemoveMode and "Remove" or (item.enabled and "ON" or "OFF"),
             TextColor3 = LarpRemoveMode and Color3.fromRGB(255, 255, 255) or C.purple,
@@ -6060,7 +6086,7 @@ ShowSection = function(name)
 
     SearchBox.Text = ""
     SearchBox.PlaceholderText = (name == "Larp")
-        and "Search Accessories"
+        and "search accessories..."
         or ("search " .. name:lower() .. "...")
 
     Heading.Text = name:lower()
@@ -6670,13 +6696,13 @@ _G.KHASTIFY_HUB_CLEANUP = function()
 end
 
 print("====================================")
-print("KHASTIFY'S UNIVERSAL HUB V104")
+print("KHASTIFY'S UNIVERSAL HUB V105")
 print("FRIENDS FILTER / INVISIBLE VISUAL UPDATE")
 print("FAVORITES SYSTEM ADDED")
 print("CHARMS ESP ADDED")
 print("SKELETON ESP ADDED")
 print("THROUGH-WALL ESP ENABLED")
-print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V104")
+print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V105")
 print("V53 MOVEMENT LAYOUT PRESERVED")
 print("CAMERA NAMETAGS SIZE 16")
 print("SPY SYSTEM PRESERVED")
