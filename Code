@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V86
+    KHASTIFY'S UNIVERSAL HUB V87
 
     NEW:
     - Favorites category
@@ -670,7 +670,7 @@ function H.Dash()
 end
 
 --==================================================
--- INVISIBLE V86 - INDEPENDENT CLIENT-SIDE AVATAR
+-- INVISIBLE V87 - INDEPENDENT CLIENT-SIDE AVATAR
 --==================================================
 
 local OFFSET = 11.5
@@ -1539,16 +1539,18 @@ function H.StartSpy(player)
         Spy.savedPivot + Vector3.new(0, -OFFSET, 0)
     Spy.undergroundPivot = undergroundPivot
 
-    -- Move first while unanchored, then lock at the underground location.
+    -- Match the working Invisible underground movement: keep the real
+    -- assembly unanchored and continuously enforce a fixed underground pivot.
+    -- Anchoring the root immediately after PivotTo can prevent the movement
+    -- from being recognized by Roblox's character/network simulation.
     root.Anchored = false
     H.Noclip()
     character:PivotTo(undergroundPivot)
     root.AssemblyLinearVelocity = Vector3.zero
     root.AssemblyAngularVelocity = Vector3.zero
-    root.Anchored = true
     humanoid.AutoRotate = false
 
-    -- Prevent the anchored underground humanoid from visually looping
+    -- Prevent the underground humanoid from visually looping
     -- its freefall animation while the camera is spying on someone else.
     local animator = humanoid:FindFirstChildOfClass("Animator")
     if not animator then
@@ -2452,7 +2454,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v86", 11, C.muted
+    Sidebar, "universal hub v87", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -3679,7 +3681,7 @@ Sections.Commands = function()
                     H.StopFly()
                 end
             else
-                -- Invisible V86 flies using the independent visual rig.
+                -- Invisible V87 flies using the independent visual rig.
                 H.StopFly()
             end
 
@@ -5516,8 +5518,9 @@ H.Bind(Run.Heartbeat, function(dt)
                 c:PivotTo(undergroundPivot)
             end
 
-            if not spyRoot.Anchored then
-                spyRoot.Anchored = true
+            -- Keep it stationary via repeated position enforcement, not anchoring.
+            if spyRoot.Anchored then
+                spyRoot.Anchored = false
             end
 
             spyRoot.AssemblyLinearVelocity = Vector3.zero
@@ -5774,13 +5777,13 @@ _G.KHASTIFY_HUB_CLEANUP = function()
 end
 
 print("====================================")
-print("KHASTIFY'S UNIVERSAL HUB V86")
+print("KHASTIFY'S UNIVERSAL HUB V87")
 print("FRIENDS FILTER / INVISIBLE VISUAL UPDATE")
 print("FAVORITES SYSTEM ADDED")
 print("CHARMS ESP ADDED")
 print("SKELETON ESP ADDED")
 print("THROUGH-WALL ESP ENABLED")
-print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V86")
+print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V87")
 print("V53 MOVEMENT LAYOUT PRESERVED")
 print("CAMERA NAMETAGS SIZE 16")
 print("SPY SYSTEM PRESERVED")
