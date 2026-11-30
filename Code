@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V124
+    KHASTIFY'S UNIVERSAL HUB V125
 
     NEW:
     - Favorites category
@@ -734,7 +734,7 @@ function H.Dash()
 end
 
 --==================================================
--- INVISIBLE V124 - INDEPENDENT CLIENT-SIDE AVATAR
+-- INVISIBLE V125 - INDEPENDENT CLIENT-SIDE AVATAR
 --==================================================
 
 local OFFSET = 11.5
@@ -2504,15 +2504,25 @@ local ShadowGUI = H.Create("ScreenGui", {
 -- side, like a panel lit directly from above. The contours remain clipped
 -- to Window and never render in this independent shadow ScreenGui.
 local WindowShadow = {}
-local SHADOW_SPREADS = {2, 4, 6, 8, 10, 13, 16, 20}
-local SHADOW_ALPHA = {0.38, 0.46, 0.55, 0.64, 0.73, 0.82, 0.90, 0.96}
-for layer = #SHADOW_SPREADS, 1, -1 do
-    local spread = SHADOW_SPREADS[layer]
+-- One-pixel nested bands with mathematically calculated alpha.
+-- Their combined opacity follows a smooth Gaussian-like falloff rather
+-- than producing the visible stair-step edges of a few large rectangles.
+local function ShadowOpacity(distance, radius, strength)
+    return strength * math.exp(-((distance / radius) ^ 1.65))
+end
+local function ShadowBandTransparency(distance, radius, strength)
+    local inner = ShadowOpacity(distance, radius, strength)
+    local outer = ShadowOpacity(distance + 1, radius, strength)
+    return math.clamp((1 - inner) / (1 - outer), 0, 1)
+end
+local MAIN_SHADOW_RADIUS = 38
+for layer = MAIN_SHADOW_RADIUS, 1, -1 do
+    local spread = layer
     local shadow = H.Create("Frame", {
         Name = "WindowShadow" .. layer,
         Size = UDim2.fromOffset(WIDTH + spread * 2, HEIGHT + spread * 2),
         BackgroundColor3 = C.bg,
-        BackgroundTransparency = SHADOW_ALPHA[layer],
+        BackgroundTransparency = ShadowBandTransparency(layer, 13, 0.78),
         BorderSizePixel = 0,
         ZIndex = 1, Active = false
     }, ShadowGUI)
@@ -2522,7 +2532,7 @@ end
 local function SyncWindowShadow()
     ShadowGUI.Enabled = GUI.Enabled and Window.Visible
     for layer, shadow in pairs(WindowShadow) do
-        local spread = SHADOW_SPREADS[layer]
+        local spread = layer
         shadow.Position = UDim2.new(
             Window.Position.X.Scale, Window.Position.X.Offset - spread,
             Window.Position.Y.Scale, Window.Position.Y.Offset - spread
@@ -2538,7 +2548,7 @@ H.Corner(Window, 17)
 H.Stroke(Window, C.border)
 
 --==================================================
--- V124: LOW-OVERHEAD TOPOGRAPHIC BACKGROUND
+-- V125: LOW-OVERHEAD TOPOGRAPHIC BACKGROUND
 -- Adapted from the supplied Python height-field / marching-squares
 -- concept. Pooled UI segments; no per-frame Instance allocation.
 --==================================================
@@ -2678,16 +2688,15 @@ end
 -- Each shadow is tied to its popup's lifetime and follows the popup.
 local function AddPopupShadow(panel, parent, cornerRadius)
     local layers = {}
-    local spreads = {2, 4, 6, 8, 11, 14}
-    local alphas = {0.40, 0.50, 0.60, 0.72, 0.85, 0.95}
-    for layer = #spreads, 1, -1 do
-        local spread = spreads[layer]
+    local POPUP_SHADOW_RADIUS = 32
+    for layer = POPUP_SHADOW_RADIUS, 1, -1 do
+        local spread = layer
         local shadow = H.Create("Frame", {
             Name = "PopupShadow" .. layer,
             Size = UDim2.fromOffset(panel.AbsoluteSize.X + spread * 2,
                 panel.AbsoluteSize.Y + spread * 2),
             BackgroundColor3 = C.bg,
-            BackgroundTransparency = alphas[layer],
+            BackgroundTransparency = ShadowBandTransparency(layer, 11, 0.72),
             BorderSizePixel = 0,
             ZIndex = math.max(0, panel.ZIndex - 1),
             Active = false
@@ -2787,7 +2796,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v124", 11, C.muted
+    Sidebar, "universal hub v125", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -4029,7 +4038,7 @@ Sections.Commands = function()
                     H.StopFly()
                 end
             else
-                -- Invisible V124 flies using the independent visual rig.
+                -- Invisible V125 flies using the independent visual rig.
                 H.StopFly()
             end
 
@@ -7335,13 +7344,13 @@ _G.KHASTIFY_HUB_CLEANUP = function()
 end
 
 print("====================================")
-print("KHASTIFY'S UNIVERSAL HUB V124")
+print("KHASTIFY'S UNIVERSAL HUB V125")
 print("FRIENDS FILTER / INVISIBLE VISUAL UPDATE")
 print("FAVORITES SYSTEM ADDED")
 print("CHARMS ESP ADDED")
 print("SKELETON ESP ADDED")
 print("THROUGH-WALL ESP ENABLED")
-print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V124")
+print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V125")
 print("V53 MOVEMENT LAYOUT PRESERVED")
 print("CAMERA NAMETAGS SIZE 16")
 print("SPY SYSTEM PRESERVED")
