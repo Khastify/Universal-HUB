@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V103
+    KHASTIFY'S UNIVERSAL HUB V104
 
     NEW:
     - Favorites category
@@ -244,34 +244,20 @@ function H.DrawServers(parent, color)
 end
 
 function H.DrawLarp(parent, color)
-    -- Coin-shaped dollar icon, designed at 120x120 and scaled by DrawIcon.
-    local outer = H.Create("Frame", {
-        Position = UDim2.fromOffset(18, 18),
-        Size = UDim2.fromOffset(84, 84),
-        BackgroundTransparency = 1,
-        BorderSizePixel = 0
-    }, parent)
-    H.Corner(outer, 42)
-    H.Stroke(outer, color, 5)
-
-    local inner = H.Create("Frame", {
-        Position = UDim2.fromOffset(26, 26),
-        Size = UDim2.fromOffset(68, 68),
-        BackgroundTransparency = 1,
-        BorderSizePixel = 0
-    }, parent)
-    H.Corner(inner, 34)
-    local dollar = H.Create("TextLabel", {
-        Position = UDim2.fromOffset(23.5, 25),
-        Size = UDim2.fromOffset(68, 70),
-        BackgroundTransparency = 1,
-        Text = "$",
-        Font = Enum.Font.GothamBold,
-        TextSize = 67,
-        TextColor3 = color,
-        TextXAlignment = Enum.TextXAlignment.Center,
-        TextYAlignment = Enum.TextYAlignment.Center
-    }, parent)
+    -- Standalone dollar sign, built from the same 7-8 unit strokes as
+    -- the Players, Commands and Servers icons (120-unit icon canvas).
+    H.IconLine(parent, 60, 12, 60, 108, color, 8)
+    H.IconLine(parent, 83, 28, 73, 20, color, 8)
+    H.IconLine(parent, 73, 20, 48, 20, color, 8)
+    H.IconLine(parent, 48, 20, 33, 32, color, 8)
+    H.IconLine(parent, 33, 32, 33, 45, color, 8)
+    H.IconLine(parent, 33, 45, 45, 56, color, 8)
+    H.IconLine(parent, 45, 56, 75, 64, color, 8)
+    H.IconLine(parent, 75, 64, 87, 77, color, 8)
+    H.IconLine(parent, 87, 77, 85, 90, color, 8)
+    H.IconLine(parent, 85, 90, 73, 100, color, 8)
+    H.IconLine(parent, 73, 100, 46, 100, color, 8)
+    H.IconLine(parent, 46, 100, 33, 92, color, 8)
 end
 
 local IconDrawers = {
@@ -704,7 +690,7 @@ function H.Dash()
 end
 
 --==================================================
--- INVISIBLE V103 - INDEPENDENT CLIENT-SIDE AVATAR
+-- INVISIBLE V104 - INDEPENDENT CLIENT-SIDE AVATAR
 --==================================================
 
 local OFFSET = 11.5
@@ -2491,7 +2477,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v103", 11, C.muted
+    Sidebar, "universal hub v104", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -3517,7 +3503,7 @@ function H.ESPFeature(name, key, setter)
     end
     Commands[name]=Execute
     H.Bind(toggle.MouseButton1Click,Execute)
-    local arrow = H.Create("TextButton", {Position=UDim2.new(1,-30,0,18),Size=UDim2.fromOffset(25,28),BackgroundTransparency=1,Text="›",TextColor3=C.muted,TextSize=25,Font=Enum.Font.GothamMedium,Rotation=0,AutoButtonColor=false},card)
+    local arrow = H.Create("TextButton", {Position=UDim2.new(1,-30,0,18),Size=UDim2.fromOffset(25,28),BackgroundTransparency=1,Text="›",TextColor3=C.purple,TextSize=25,Font=Enum.Font.GothamMedium,Rotation=0,AutoButtonColor=false},card)
     local _,_,savedBrightness=ESPColors[key]:ToHSV()
     ESPBrightness[key]=savedBrightness
     local picker = H.Create("Frame", {Position=UDim2.fromOffset(13,69),Size=UDim2.new(1,-26,0,203),BackgroundTransparency=1,Visible=false},card)
@@ -3647,7 +3633,7 @@ function H.ESPFeature(name, key, setter)
     local function SetExpanded(value)
         expanded=value
         if value then picker.Visible = true end
-        H.Tween(arrow, {Rotation=value and 90 or 0, TextColor3=value and C.purple or C.muted}, 0.2)
+        H.Tween(arrow, {Rotation=value and 90 or 0, TextColor3=C.purple}, 0.2)
         H.Tween(card,{Size=UDim2.new(1,0,0,value and 283 or 63)},0.2)
         if not value then
             task.delay(0.2, function()
@@ -3729,7 +3715,7 @@ Sections.Commands = function()
                     H.StopFly()
                 end
             else
-                -- Invisible V103 flies using the independent visual rig.
+                -- Invisible V104 flies using the independent visual rig.
                 H.StopFly()
             end
 
@@ -4256,7 +4242,7 @@ function H.MakePlayerCard(player, order)
     username.Position = UDim2.fromOffset(63, 34)
     username.Size = UDim2.new(1, -115, 0, 19)
 
-    local arrow = H.Label(card, "›", 24, C.muted)
+    local arrow = H.Label(card, "›", 24, C.purple)
     arrow.Position = UDim2.new(1, -32, 0, 15)
     arrow.Size = UDim2.fromOffset(20, 32)
     arrow.TextXAlignment = Enum.TextXAlignment.Center
@@ -5051,6 +5037,21 @@ local LarpFile = "KHASTIFY_Larp_Accessories.json"
 local LarpDescriptionBase
 local LarpDescriptionCharacter
 
+local LarpBodyPartTypes = {
+    [17] = "Head", [18] = "Face", [27] = "Torso",
+    [28] = "Right Arm", [29] = "Left Arm",
+    [30] = "Left Leg", [31] = "Right Leg",
+}
+local LarpBodyPartNames = {
+    ["Head"] = {"Head"},
+    ["Torso"] = {"UpperTorso", "LowerTorso", "Torso"},
+    ["Right Arm"] = {"RightUpperArm", "RightLowerArm", "RightHand", "Right Arm"},
+    ["Left Arm"] = {"LeftUpperArm", "LeftLowerArm", "LeftHand", "Left Arm"},
+    ["Right Leg"] = {"RightUpperLeg", "RightLowerLeg", "RightFoot", "Right Leg"},
+    ["Left Leg"] = {"LeftUpperLeg", "LeftLowerLeg", "LeftFoot", "Left Leg"},
+}
+local LarpBodyBase = setmetatable({}, {__mode = "k"})
+
 local LarpAccessoryTypes = {
     [8] = Enum.AccessoryType.Hat, [41] = Enum.AccessoryType.Hair,
     [42] = Enum.AccessoryType.Face, [43] = Enum.AccessoryType.Neck,
@@ -5203,7 +5204,85 @@ local function LarpAttachLocally(character, humanoid, accessory)
     return true
 end
 
+local function LarpRestoreBodyPart(item)
+    if not item._bodyChanges then return end
+    for _, change in ipairs(item._bodyChanges) do
+        if change.overlay then pcall(function() change.overlay:Destroy() end) end
+        if change.part and change.part.Parent then
+            pcall(function()
+                change.part.LocalTransparencyModifier = change.transparency
+            end)
+        end
+    end
+    item._bodyChanges = nil
+end
+
+local function LarpLoadBodyPart(item)
+    local character = LarpCharacter()
+    if not character then return false, "Character not ready" end
+    if item._bodyCharacter == character and item._bodyChanges then return true end
+    LarpRestoreBodyPart(item)
+    local category = LarpBodyPartTypes[item.assetTypeId]
+    if not category or category == "Face" then
+        return false, "This body-part type is not yet supported"
+    end
+    local success, assets = pcall(function()
+        return game:GetObjects("rbxassetid://" .. tostring(item.id))
+    end)
+    if not success or type(assets) ~= "table" or #assets == 0 then
+        return false, "Body-part 3D asset unavailable locally"
+    end
+    local sourceParts = {}
+    local names = LarpBodyPartNames[category] or {}
+    for _, asset in ipairs(assets) do
+        for _, part in ipairs(asset:GetDescendants()) do
+            if part:IsA("MeshPart") then sourceParts[part.Name] = part end
+        end
+        if asset:IsA("MeshPart") then sourceParts[asset.Name] = asset end
+    end
+    local changes = {}
+    for _, name in ipairs(names) do
+        local target = character:FindFirstChild(name)
+        local source = sourceParts[name]
+        if not source and category == "Head" then
+            for _, candidate in pairs(sourceParts) do source = candidate; break end
+        end
+        if target and target:IsA("BasePart") and source then
+            local overlay = source:Clone()
+            overlay.Name = "KHASTIFY_LocalBodyPreview_" .. name
+            overlay.Anchored = false
+            overlay.CanCollide = false
+            overlay.CanTouch = false
+            overlay.CanQuery = false
+            overlay.Massless = true
+            overlay.Size = target.Size
+            overlay.CFrame = target.CFrame
+            overlay.Parent = character
+            local weld = Instance.new("WeldConstraint")
+            weld.Part0 = target
+            weld.Part1 = overlay
+            weld.Parent = overlay
+            table.insert(changes, {
+                part = target,
+                overlay = overlay,
+                transparency = target.LocalTransparencyModifier
+            })
+            target.LocalTransparencyModifier = 1
+        end
+    end
+    for _, asset in ipairs(assets) do pcall(function() asset:Destroy() end) end
+    if #changes == 0 then
+        return false, "Body-part asset has no matching R15 mesh for this rig"
+    end
+    item._bodyCharacter = character
+    item._bodyChanges = changes
+    return true
+end
+
 local function LarpLoadAccessory(item)
+    if LarpBodyPartTypes[item.assetTypeId] then
+        return LarpLoadBodyPart(item)
+    end
     local character = LarpCharacter()
     local humanoid = character and character:FindFirstChildOfClass("Humanoid")
     if not humanoid then return false, "Character not ready" end
@@ -5278,6 +5357,8 @@ end
 
 local function LarpRemove(item)
     item.enabled = false
+    LarpRestoreBodyPart(item)
+    item._bodyCharacter = nil
     item._adjustedInstance = nil
     if item.instance then
         pcall(function() item.instance:Destroy() end)
@@ -5305,14 +5386,16 @@ local function LarpRender()
     H.ClearList()
     for _, item in ipairs(LarpItems) do
         local expanded = LarpExpanded[item.id] == true
-        local card = H.MakeCard(expanded and 400 or 78)
+        local isBodyPart = LarpBodyPartTypes[item.assetTypeId] ~= nil
+        local card = H.MakeCard(expanded and (isBodyPart and 120 or 352) or 78)
         local headerClick = H.Create("TextButton", {
             Position = UDim2.fromOffset(0, 0),
             Size = UDim2.new(1, 0, 0, 78),
             BackgroundTransparency = 1,
             BorderSizePixel = 0,
             Text = "",
-            AutoButtonColor = false
+            AutoButtonColor = false,
+            ZIndex = 4
         }, card)
         local icon = H.Create("ImageLabel", {
             Position = UDim2.fromOffset(10, 10),
@@ -5335,7 +5418,7 @@ local function LarpRender()
         idLabel.Size = UDim2.new(1, -168, 0, 16)
 
         local toggle = H.Create("TextButton", {
-            Position = UDim2.new(1, -87, 0, 17),
+            Position = UDim2.new(1, -120, 0, 17),
             Size = UDim2.fromOffset(76, 30),
             Text = LarpRemoveMode and "Remove" or (item.enabled and "ON" or "OFF"),
             TextColor3 = LarpRemoveMode and Color3.fromRGB(255, 255, 255) or C.purple,
@@ -5343,7 +5426,8 @@ local function LarpRender()
             TextSize = 12,
             BackgroundColor3 = LarpRemoveMode and Color3.fromRGB(130, 33, 44) or C.hover,
             BorderSizePixel = 0,
-            AutoButtonColor = false
+            AutoButtonColor = false,
+            ZIndex = 5
         }, card)
         H.Corner(toggle, 8)
         H.Stroke(toggle, LarpRemoveMode and Color3.fromRGB(200, 60, 70) or C.purple)
@@ -5375,13 +5459,13 @@ local function LarpRender()
         -- Same expand/collapse interaction as Players: click the card
         -- header and rotate the small chevron, without an Adjust button.
         local arrow = H.Create("TextLabel", {
-            Position = UDim2.new(1, -107, 0, 49),
-            Size = UDim2.fromOffset(16, 20),
+            Position = UDim2.new(1, -32, 0, 20),
+            Size = UDim2.fromOffset(20, 32),
             BackgroundTransparency = 1,
             Text = "›",
             TextColor3 = C.purple,
             Font = Enum.Font.GothamBold,
-            TextSize = 21,
+            TextSize = 24,
             Rotation = expanded and 90 or 0
         }, card)
         local function toggleExpanded()
@@ -5389,7 +5473,7 @@ local function LarpRender()
             LarpExpanded[item.id] = open
             H.Tween(arrow, {Rotation = open and 90 or 0})
             H.Tween(card, {
-                Size = UDim2.new(1, 0, 0, open and 400 or 78),
+                Size = UDim2.new(1, 0, 0, open and (isBodyPart and 120 or 352) or 78),
                 BackgroundColor3 = open and C.selected or C.card
             })
             task.delay(0.16, function()
@@ -5397,31 +5481,15 @@ local function LarpRender()
             end)
         end
         H.Bind(headerClick.MouseButton1Click, toggleExpanded)
-        H.Bind(icon.InputBegan, function(input)
-            if input.UserInputType == Enum.UserInputType.MouseButton1 then
-                toggleExpanded()
-            end
-        end)
-        H.Bind(title.InputBegan, function(input)
-            if input.UserInputType == Enum.UserInputType.MouseButton1 then
-                toggleExpanded()
-            end
-        end)
-        H.Bind(creator.InputBegan, function(input)
-            if input.UserInputType == Enum.UserInputType.MouseButton1 then
-                toggleExpanded()
-            end
-        end)
-        H.Bind(idLabel.InputBegan, function(input)
-            if input.UserInputType == Enum.UserInputType.MouseButton1 then
-                toggleExpanded()
-            end
-        end)
 
-        if expanded then
+        if expanded and isBodyPart then
+            local note = H.Label(card, "Body-part preview (local R15 mesh)", 11, C.muted)
+            note.Position = UDim2.fromOffset(12, 85)
+            note.Size = UDim2.new(1, -24, 0, 22)
+        elseif expanded then
             local controls = H.Create("Frame", {
                 Position = UDim2.fromOffset(10, 81),
-                Size = UDim2.new(1, -20, 0, 309),
+                Size = UDim2.new(1, -20, 0, 260),
                 BackgroundColor3 = C.bg,
                 BorderSizePixel = 0
             }, card)
@@ -5587,7 +5655,7 @@ local function LarpPrompt()
         Size = UDim2.new(1, -30, 0, 37),
         BackgroundColor3 = C.bg,
         BorderSizePixel = 0,
-        PlaceholderText = "Enter Roblox accessory ID",
+        PlaceholderText = "Enter Roblox catalog asset ID",
         Text = "",
         TextColor3 = C.text,
         PlaceholderColor3 = C.faint,
@@ -5628,13 +5696,13 @@ local function LarpPrompt()
         end
         for _, item in ipairs(LarpItems) do
             if item.id == id then
-                feedback.Text = "This accessory is already added"
+                feedback.Text = "This item is already added"
                 return
             end
         end
         if LarpBusy[id] then return end
         LarpBusy[id] = true
-        feedback.Text = "Checking accessory..."
+        feedback.Text = "Checking catalog asset..."
         task.spawn(function()
             local ok, info = pcall(function()
                 return MarketplaceService:GetProductInfo(id, Enum.InfoType.Asset)
@@ -5642,7 +5710,8 @@ local function LarpPrompt()
             LarpBusy[id] = nil
             if not overlay.Parent then return end
             if not ok or not info or not info.Name
-                or (info.AssetTypeId ~= 8 and info.AssetTypeId ~= 41
+                or (not LarpBodyPartTypes[info.AssetTypeId]
+                and info.AssetTypeId ~= 8 and info.AssetTypeId ~= 41
                 and info.AssetTypeId ~= 42 and info.AssetTypeId ~= 43
                 and info.AssetTypeId ~= 44 and info.AssetTypeId ~= 45
                 and info.AssetTypeId ~= 46 and info.AssetTypeId ~= 47
@@ -5654,7 +5723,7 @@ local function LarpPrompt()
                 and info.AssetTypeId ~= 72 and info.AssetTypeId ~= 73
                 and info.AssetTypeId ~= 74 and info.AssetTypeId ~= 75
                 and info.AssetTypeId ~= 76 and info.AssetTypeId ~= 77) then
-                feedback.Text = "Invalid ID or not an accessory"
+                feedback.Text = "Invalid or unsupported catalog asset ID"
                 return
             end
             table.insert(LarpItems, {
@@ -6601,13 +6670,13 @@ _G.KHASTIFY_HUB_CLEANUP = function()
 end
 
 print("====================================")
-print("KHASTIFY'S UNIVERSAL HUB V103")
+print("KHASTIFY'S UNIVERSAL HUB V104")
 print("FRIENDS FILTER / INVISIBLE VISUAL UPDATE")
 print("FAVORITES SYSTEM ADDED")
 print("CHARMS ESP ADDED")
 print("SKELETON ESP ADDED")
 print("THROUGH-WALL ESP ENABLED")
-print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V103")
+print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V104")
 print("V53 MOVEMENT LAYOUT PRESERVED")
 print("CAMERA NAMETAGS SIZE 16")
 print("SPY SYSTEM PRESERVED")
