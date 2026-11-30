@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V108
+    KHASTIFY'S UNIVERSAL HUB V109
 
     NEW:
     - Favorites category
@@ -688,7 +688,7 @@ function H.Dash()
 end
 
 --==================================================
--- INVISIBLE V108 - INDEPENDENT CLIENT-SIDE AVATAR
+-- INVISIBLE V109 - INDEPENDENT CLIENT-SIDE AVATAR
 --==================================================
 
 local OFFSET = 11.5
@@ -2475,7 +2475,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v108", 11, C.muted
+    Sidebar, "universal hub v109", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -3715,7 +3715,7 @@ Sections.Commands = function()
                     H.StopFly()
                 end
             else
-                -- Invisible V108 flies using the independent visual rig.
+                -- Invisible V109 flies using the independent visual rig.
                 H.StopFly()
             end
 
@@ -5224,6 +5224,9 @@ local function LarpLoadBodyPart(item)
     LarpRestoreBodyPart(item)
 
     local category = LarpBodyPartTypes[item.assetTypeId]
+    -- Fine-tune only the avatar's right leg (viewer's left). Keep the
+    -- other leg and all other body-part categories at their original offsets.
+    local rightLegLift = category == "Right Leg" and 0.12 or 0
     if not category or category == "Face" then
         return false, "Unsupported body-part type"
     end
@@ -5271,7 +5274,7 @@ local function LarpLoadBodyPart(item)
                             overlay.CanTouch = false
                             overlay.CanQuery = false
                             overlay.Massless = true
-                            overlay.CFrame = target.CFrame
+                            overlay.CFrame = target.CFrame * CFrame.new(0, rightLegLift, 0)
                             overlay.LocalTransparencyModifier = source.LocalTransparencyModifier
                             -- Preserve intentional invisible segments of the
                             -- official body-part mesh (e.g. Korblox feet).
@@ -5365,7 +5368,7 @@ local function LarpLoadBodyPart(item)
         overlay.CanQuery = false
         overlay.Massless = true
         overlay.Size = target.Size
-        overlay.CFrame = target.CFrame
+        overlay.CFrame = target.CFrame * CFrame.new(0, rightLegLift, 0)
         overlay.Transparency = source:IsA("BasePart") and source.Transparency or 0
         overlay.LocalTransparencyModifier = source:IsA("BasePart")
             and source.LocalTransparencyModifier or 0
@@ -6827,13 +6830,13 @@ _G.KHASTIFY_HUB_CLEANUP = function()
 end
 
 print("====================================")
-print("KHASTIFY'S UNIVERSAL HUB V108")
+print("KHASTIFY'S UNIVERSAL HUB V109")
 print("FRIENDS FILTER / INVISIBLE VISUAL UPDATE")
 print("FAVORITES SYSTEM ADDED")
 print("CHARMS ESP ADDED")
 print("SKELETON ESP ADDED")
 print("THROUGH-WALL ESP ENABLED")
-print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V108")
+print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V109")
 print("V53 MOVEMENT LAYOUT PRESERVED")
 print("CAMERA NAMETAGS SIZE 16")
 print("SPY SYSTEM PRESERVED")
