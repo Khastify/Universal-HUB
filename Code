@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V94
+    KHASTIFY'S UNIVERSAL HUB V95
 
     NEW:
     - Favorites category
@@ -672,7 +672,7 @@ function H.Dash()
 end
 
 --==================================================
--- INVISIBLE V94 - INDEPENDENT CLIENT-SIDE AVATAR
+-- INVISIBLE V95 - INDEPENDENT CLIENT-SIDE AVATAR
 --==================================================
 
 local OFFSET = 11.5
@@ -2431,9 +2431,123 @@ local Window = H.Create("Frame", {
 H.Corner(Window, 17)
 H.Stroke(Window, C.border)
 
+--==================================================
+-- ANIMATED TOPOGRAPHIC BACKGROUND (DSD INSPIRED)
+-- Procedural flowing contours, no images or external assets.
+-- Behind all UI elements; window dimensions remain unchanged.
+--==================================================
+
+local TopoLayer = H.Create("Frame", {
+    Name = "AnimatedTopographicBackground",
+    Size = UDim2.fromScale(1, 1),
+    BackgroundColor3 = Color3.fromRGB(17, 17, 20),
+    BorderSizePixel = 0,
+    ClipsDescendants = true,
+    ZIndex = 1
+}, Window)
+
+local TopoSegments = {}
+local TOPO_GRID = 24
+local TOPO_STEP = 0.22
+local TOPO_SPEED = 0.12
+local TOPO_COLOR = Color3.fromRGB(168, 85, 247)
+local TOPO_LEVELS = {-0.88, -0.44, 0, 0.44, 0.88}
+local TOPO_MAX = 750
+local TopoTime = 0
+local TopoElapsed = 0
+
+local function TopoField(x, y, t)
+    local u, v = x / 92, y / 92
+    return 0.65 * math.sin(u * 0.85 + 0.44 * math.sin(v * 0.6 + t))
+        + 0.55 * math.cos(v * 0.92 - 0.36 * math.sin(u * 0.75 - t * 0.8))
+        + 0.32 * math.sin(u * 0.55 + v * 0.78 + t * 0.7)
+end
+
+local function TopoEdge(a, b, va, vb, level)
+    local fraction = math.clamp((level - va) / ((vb - va == 0) and 1e-6 or (vb - va)), 0, 1)
+    return a:Lerp(b, fraction)
+end
+
+local function TopoDrawLine(index, a, b, alpha)
+    local segment = TopoSegments[index]
+    if not segment then
+        segment = H.Create("Frame", {
+            Name = "Contour",
+            AnchorPoint = Vector2.new(0, 0.5),
+            BorderSizePixel = 0,
+            BackgroundColor3 = TOPO_COLOR,
+            ZIndex = 2
+        }, TopoLayer)
+        H.Corner(segment, 2)
+        TopoSegments[index] = segment
+    end
+    local delta = b - a
+    segment.Position = UDim2.fromOffset(a.X, a.Y)
+    segment.Size = UDim2.fromOffset(math.max(delta.Magnitude, 0.1), 1)
+    segment.Rotation = math.deg(math.atan2(delta.Y, delta.X))
+    segment.BackgroundTransparency = alpha
+    segment.Visible = true
+end
+
+local function TopoRender()
+    local index = 0
+    local cols = math.ceil(WIDTH / TOPO_GRID)
+    local rows = math.ceil(HEIGHT / TOPO_GRID)
+    local values = {}
+    for y = 0, rows do
+        values[y] = {}
+        for x = 0, cols do
+            values[y][x] = TopoField(x * TOPO_GRID, y * TOPO_GRID, TopoTime)
+        end
+    end
+    for y = 0, rows - 1 do
+        for x = 0, cols - 1 do
+            local x0, y0 = x * TOPO_GRID, y * TOPO_GRID
+            local p = {
+                Vector2.new(x0, y0), Vector2.new(x0 + TOPO_GRID, y0),
+                Vector2.new(x0 + TOPO_GRID, y0 + TOPO_GRID),
+                Vector2.new(x0, y0 + TOPO_GRID)
+            }
+            local v = {values[y][x], values[y][x + 1],
+                values[y + 1][x + 1], values[y + 1][x]}
+            for levelIndex, level in ipairs(TOPO_LEVELS) do
+                local intersections = {}
+                for edge = 1, 4 do
+                    local nextEdge = edge % 4 + 1
+                    if (v[edge] < level) ~= (v[nextEdge] < level) then
+                        intersections[#intersections + 1] =
+                            TopoEdge(p[edge], p[nextEdge], v[edge], v[nextEdge], level)
+                    end
+                end
+                -- A saddle cell has four crossings, which form two lines.
+                for n = 1, #intersections - 1, 2 do
+                    if index >= TOPO_MAX then break end
+                    index += 1
+                    local opacity = (levelIndex % 3 == 0) and 0.85 or 0.92
+                    TopoDrawLine(index, intersections[n], intersections[n + 1], opacity)
+                end
+            end
+        end
+    end
+    for i = index + 1, #TopoSegments do
+        TopoSegments[i].Visible = false
+    end
+end
+
+TopoRender()
+H.Bind(Run.Heartbeat, function(dt)
+    if not Alive or not Window.Parent then return end
+    TopoElapsed += dt
+    if TopoElapsed < 1 / 15 then return end
+    TopoTime += math.min(TopoElapsed, 0.1) * TOPO_SPEED * 8
+    TopoElapsed = 0
+    TopoRender()
+end)
+
 local Sidebar = H.Create("Frame", {
     Size = UDim2.fromOffset(SIDE, HEIGHT),
     BackgroundColor3 = C.side,
+    BackgroundTransparency = 0.18,
     BorderSizePixel = 0,
     ClipsDescendants = true
 }, Window)
@@ -2459,7 +2573,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v94", 11, C.muted
+    Sidebar, "universal hub v95", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -3686,7 +3800,7 @@ Sections.Commands = function()
                     H.StopFly()
                 end
             else
-                -- Invisible V94 flies using the independent visual rig.
+                -- Invisible V95 flies using the independent visual rig.
                 H.StopFly()
             end
 
@@ -5845,13 +5959,13 @@ _G.KHASTIFY_HUB_CLEANUP = function()
 end
 
 print("====================================")
-print("KHASTIFY'S UNIVERSAL HUB V94")
+print("KHASTIFY'S UNIVERSAL HUB V95")
 print("FRIENDS FILTER / INVISIBLE VISUAL UPDATE")
 print("FAVORITES SYSTEM ADDED")
 print("CHARMS ESP ADDED")
 print("SKELETON ESP ADDED")
 print("THROUGH-WALL ESP ENABLED")
-print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V94")
+print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V95")
 print("V53 MOVEMENT LAYOUT PRESERVED")
 print("CAMERA NAMETAGS SIZE 16")
 print("SPY SYSTEM PRESERVED")
