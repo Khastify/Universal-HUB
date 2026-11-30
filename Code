@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V130
+    KHASTIFY'S UNIVERSAL HUB V131
 
     NEW:
     - Favorites category
@@ -735,7 +735,7 @@ function H.Dash()
 end
 
 --==================================================
--- INVISIBLE V130 - INDEPENDENT CLIENT-SIDE AVATAR
+-- INVISIBLE V131 - INDEPENDENT CLIENT-SIDE AVATAR
 --==================================================
 
 local OFFSET = 11.5
@@ -2549,7 +2549,7 @@ H.Corner(Window, 17)
 H.Stroke(Window, C.border)
 
 --==================================================
--- V130: LOW-OVERHEAD TOPOGRAPHIC BACKGROUND
+-- V131: LOW-OVERHEAD TOPOGRAPHIC BACKGROUND
 -- Adapted from the supplied Python height-field / marching-squares
 -- concept. Pooled UI segments; no per-frame Instance allocation.
 --==================================================
@@ -2797,7 +2797,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v130", 11, C.muted
+    Sidebar, "universal hub v131", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -4039,7 +4039,7 @@ Sections.Commands = function()
                     H.StopFly()
                 end
             else
-                -- Invisible V130 flies using the independent visual rig.
+                -- Invisible V131 flies using the independent visual rig.
                 H.StopFly()
             end
 
@@ -4275,7 +4275,7 @@ function H.ClearProfileHighlight()
 end
 
 --==================================================
--- V130 GTA-STYLE LONG-DISTANCE TELEPORT TRANSITION
+-- V131 GTA-STYLE LONG-DISTANCE TELEPORT TRANSITION
 --==================================================
 -- Visual homage to the supplied character-switch reference. The reference
 -- video's original soundtrack cannot be embedded in a Luau source file.
@@ -4395,6 +4395,22 @@ function H.GTATeleport(character, destination, alwaysAnimate)
             camera.CameraType = previousType
             camera.CameraSubject = previousSubject
             camera.FieldOfView = previousFov
+        end
+        -- Force a standard third-person camera distance after a cinematic,
+        -- even if the player was zoomed far out beforehand. Restore the
+        -- player's allowed zoom range after the camera has settled.
+        if ok and Alive and character.Parent and previousType == Enum.CameraType.Custom then
+            local oldMin = LP.CameraMinZoomDistance
+            local oldMax = LP.CameraMaxZoomDistance
+            local normalDistance = math.clamp(12.5, oldMin, oldMax)
+            LP.CameraMaxZoomDistance = math.max(oldMin, normalDistance)
+            LP.CameraMinZoomDistance = normalDistance
+            task.delay(0.18, function()
+                if Alive and LP.Parent then
+                    LP.CameraMinZoomDistance = oldMin
+                    LP.CameraMaxZoomDistance = oldMax
+                end
+            end)
         end
         GTACleanupVisuals()
         GTAActive = false
@@ -7427,7 +7443,7 @@ task.defer(function()
 end)
 
 --==================================================
--- V130 CUSTOM CHAT BUBBLE APPEARANCE
+-- V131 CUSTOM CHAT BUBBLE APPEARANCE
 --==================================================
 -- BubbleChatConfiguration controls the native text bubble shape.
 -- Roblox may restrict the built-in voice microphone; the badge below
@@ -7513,13 +7529,13 @@ _G.KHASTIFY_HUB_CLEANUP = function()
 end
 
 print("====================================")
-print("KHASTIFY'S UNIVERSAL HUB V130")
+print("KHASTIFY'S UNIVERSAL HUB V131")
 print("FRIENDS FILTER / INVISIBLE VISUAL UPDATE")
 print("FAVORITES SYSTEM ADDED")
 print("CHARMS ESP ADDED")
 print("SKELETON ESP ADDED")
 print("THROUGH-WALL ESP ENABLED")
-print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V130")
+print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V131")
 print("V53 MOVEMENT LAYOUT PRESERVED")
 print("CAMERA NAMETAGS SIZE 16")
 print("SPY SYSTEM PRESERVED")
