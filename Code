@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V84
+    KHASTIFY'S UNIVERSAL HUB V85
 
     NEW:
     - Favorites category
@@ -670,7 +670,7 @@ function H.Dash()
 end
 
 --==================================================
--- INVISIBLE V84 - INDEPENDENT CLIENT-SIDE AVATAR
+-- INVISIBLE V85 - INDEPENDENT CLIENT-SIDE AVATAR
 --==================================================
 
 local OFFSET = 11.5
@@ -684,6 +684,7 @@ local OriginalCameraSubject
 local OriginalCameraType
 local OriginalCameraOffset
 local InvisibleSavedPivot
+local InvisibleUndergroundY
 local InvisibleSavedAnchored
 local InvisibleSavedAutoRotate
 local InvisibleSavedPlatformStand
@@ -1007,6 +1008,7 @@ function H.SetInvisible(enabled)
         if State.fly and character and root then H.StartFly() end
         if not State.noclip then H.RestoreCollision() end
         InvisibleSavedPivot = nil
+        InvisibleUndergroundY = nil
         InvisibleSavedAnchored = nil
         InvisibleSavedAutoRotate = nil
         InvisibleSavedPlatformStand = nil
@@ -1050,6 +1052,8 @@ function H.SetInvisible(enabled)
     if FlyVelocity or FlyGyro then H.StopFly() end
     H.Noclip()
     character:PivotTo(InvisibleSavedPivot + Vector3.new(0, -OFFSET, 0))
+    -- Lock the actual underground Y at the moment Invisible activates.
+    InvisibleUndergroundY = character:GetPivot().Position.Y
     root.AssemblyLinearVelocity = Vector3.zero
     root.AssemblyAngularVelocity = Vector3.zero
     -- Legacy-style underground body: keep its physics assembly unanchored.
@@ -1109,11 +1113,17 @@ function H.UpdateInvisible()
     -- the activation point. Keep the real avatar's horizontal location
     -- close to the visual avatar for proximity-based chat.
     local visualPivot = VisualAvatar:GetPivot()
-    local target = visualPivot + Vector3.new(0, -OFFSET, 0)
-    -- Legacy underground positioning: move the actual character assembly,
-    -- rather than pinning it in place with an anchored root.
+    -- Follow only the visual avatar's X/Z. Keep the underground Y fixed
+    -- even when the visual avatar jumps, climbs, falls or flies.
+    local targetPosition = Vector3.new(
+        visualPivot.Position.X,
+        InvisibleUndergroundY or (InvisibleSavedPivot.Position.Y - OFFSET),
+        visualPivot.Position.Z
+    )
+    local target = CFrame.new(targetPosition) * visualPivot.Rotation
+    -- Keep the original underground-following approach unanchored.
     if realRoot.Anchored then realRoot.Anchored = false end
-    if (realCharacter:GetPivot().Position - target.Position).Magnitude > 0.05 then
+    if (realCharacter:GetPivot().Position - targetPosition).Magnitude > 0.05 then
         realCharacter:PivotTo(target)
     end
     realRoot.AssemblyLinearVelocity = Vector3.zero
@@ -2403,7 +2413,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v84", 11, C.muted
+    Sidebar, "universal hub v85", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -3630,7 +3640,7 @@ Sections.Commands = function()
                     H.StopFly()
                 end
             else
-                -- Invisible V84 flies using the independent visual rig.
+                -- Invisible V85 flies using the independent visual rig.
                 H.StopFly()
             end
 
@@ -5722,13 +5732,13 @@ _G.KHASTIFY_HUB_CLEANUP = function()
 end
 
 print("====================================")
-print("KHASTIFY'S UNIVERSAL HUB V84")
+print("KHASTIFY'S UNIVERSAL HUB V85")
 print("FRIENDS FILTER / INVISIBLE VISUAL UPDATE")
 print("FAVORITES SYSTEM ADDED")
 print("CHARMS ESP ADDED")
 print("SKELETON ESP ADDED")
 print("THROUGH-WALL ESP ENABLED")
-print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V84")
+print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V85")
 print("V53 MOVEMENT LAYOUT PRESERVED")
 print("CAMERA NAMETAGS SIZE 16")
 print("SPY SYSTEM PRESERVED")
