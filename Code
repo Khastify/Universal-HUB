@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V85
+    KHASTIFY'S UNIVERSAL HUB V86
 
     NEW:
     - Favorites category
@@ -670,7 +670,7 @@ function H.Dash()
 end
 
 --==================================================
--- INVISIBLE V85 - INDEPENDENT CLIENT-SIDE AVATAR
+-- INVISIBLE V86 - INDEPENDENT CLIENT-SIDE AVATAR
 --==================================================
 
 local OFFSET = 11.5
@@ -1296,6 +1296,8 @@ local Spy = {
     savedCameraMinZoom = nil,
     savedCameraMaxZoom = nil,
     targetCharacterConnection = nil,
+    idleTrack = nil,
+    undergroundPivot = nil,
     generation = 0
 }
 
@@ -1388,6 +1390,13 @@ function H.StopSpy()
     local savedAutoRotate = Spy.savedAutoRotate
 
     H.DisconnectSpyTarget()
+    if Spy.idleTrack then
+        pcall(function()
+            Spy.idleTrack:Stop(0.1)
+            Spy.idleTrack:Destroy()
+        end)
+        Spy.idleTrack = nil
+    end
 
     Spy.active = false
     Spy.target = nil
@@ -1415,8 +1424,12 @@ function H.StopSpy()
     end
 
     H.RestoreSpyCamera()
+    if not State.noclip and not State.invisible then
+        H.RestoreCollision()
+    end
 
     Spy.savedPivot = nil
+    Spy.undergroundPivot = nil
     Spy.savedCharacter = nil
     Spy.savedRoot = nil
     Spy.savedCameraType = nil
@@ -1524,14 +1537,40 @@ function H.StartSpy(player)
 
     local undergroundPivot =
         Spy.savedPivot + Vector3.new(0, -OFFSET, 0)
+    Spy.undergroundPivot = undergroundPivot
 
+    -- Move first while unanchored, then lock at the underground location.
+    root.Anchored = false
+    H.Noclip()
     character:PivotTo(undergroundPivot)
-
     root.AssemblyLinearVelocity = Vector3.zero
     root.AssemblyAngularVelocity = Vector3.zero
-
     root.Anchored = true
     humanoid.AutoRotate = false
+
+    -- Prevent the anchored underground humanoid from visually looping
+    -- its freefall animation while the camera is spying on someone else.
+    local animator = humanoid:FindFirstChildOfClass("Animator")
+    if not animator then
+        animator = Instance.new("Animator")
+        animator.Parent = humanoid
+    end
+    local idleAnimation = character:FindFirstChild("Animate")
+    idleAnimation = idleAnimation and idleAnimation:FindFirstChild("idle")
+    idleAnimation = idleAnimation and idleAnimation:FindFirstChildWhichIsA("Animation", true)
+    local animation = Instance.new("Animation")
+    animation.AnimationId = (idleAnimation and idleAnimation.AnimationId ~= "")
+        and idleAnimation.AnimationId or "rbxassetid://507766666"
+    local ok, track = pcall(function()
+        return animator:LoadAnimation(animation)
+    end)
+    animation:Destroy()
+    if ok and track then
+        Spy.idleTrack = track
+        track.Looped = true
+        track.Priority = Enum.AnimationPriority.Action
+        track:Play(0.15)
+    end
 
     pcall(function()
         LP.CameraMode = Enum.CameraMode.Classic
@@ -2413,7 +2452,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v85", 11, C.muted
+    Sidebar, "universal hub v86", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -3640,7 +3679,7 @@ Sections.Commands = function()
                     H.StopFly()
                 end
             else
-                -- Invisible V85 flies using the independent visual rig.
+                -- Invisible V86 flies using the independent visual rig.
                 H.StopFly()
             end
 
@@ -5467,8 +5506,8 @@ H.Bind(Run.Heartbeat, function(dt)
             and spyRoot and spyRoot.Parent
             and Spy.savedPivot then
 
-            local undergroundPivot =
-                Spy.savedPivot + Vector3.new(0, -OFFSET, 0)
+            local undergroundPivot = Spy.undergroundPivot
+                or (Spy.savedPivot + Vector3.new(0, -OFFSET, 0))
 
             if (
                 c:GetPivot().Position
@@ -5483,6 +5522,9 @@ H.Bind(Run.Heartbeat, function(dt)
 
             spyRoot.AssemblyLinearVelocity = Vector3.zero
             spyRoot.AssemblyAngularVelocity = Vector3.zero
+            if Spy.idleTrack and not Spy.idleTrack.IsPlaying then
+                pcall(function() Spy.idleTrack:Play(0.1) end)
+            end
         end
 
         if not Spy.target or not Spy.target.Parent then
@@ -5732,13 +5774,13 @@ _G.KHASTIFY_HUB_CLEANUP = function()
 end
 
 print("====================================")
-print("KHASTIFY'S UNIVERSAL HUB V85")
+print("KHASTIFY'S UNIVERSAL HUB V86")
 print("FRIENDS FILTER / INVISIBLE VISUAL UPDATE")
 print("FAVORITES SYSTEM ADDED")
 print("CHARMS ESP ADDED")
 print("SKELETON ESP ADDED")
 print("THROUGH-WALL ESP ENABLED")
-print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V85")
+print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V86")
 print("V53 MOVEMENT LAYOUT PRESERVED")
 print("CAMERA NAMETAGS SIZE 16")
 print("SPY SYSTEM PRESERVED")
