@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V82
+    KHASTIFY'S UNIVERSAL HUB V83
 
     NEW:
     - Favorites category
@@ -670,7 +670,7 @@ function H.Dash()
 end
 
 --==================================================
--- INVISIBLE V82 - INDEPENDENT CLIENT-SIDE AVATAR
+-- INVISIBLE V83 - INDEPENDENT CLIENT-SIDE AVATAR
 --==================================================
 
 local OFFSET = 11.5
@@ -1108,12 +1108,30 @@ function H.UpdateInvisible()
     -- close to the visual avatar for proximity-based chat.
     local visualPivot = VisualAvatar:GetPivot()
     local target = visualPivot + Vector3.new(0, -OFFSET, 0)
+    if not realRoot.Anchored then realRoot.Anchored = true end
     if (realCharacter:GetPivot().Position - target.Position).Magnitude > 0.05 then
         realCharacter:PivotTo(target)
     end
-    if not realRoot.Anchored then realRoot.Anchored = true end
     realRoot.AssemblyLinearVelocity = Vector3.zero
     realRoot.AssemblyAngularVelocity = Vector3.zero
+
+    -- Reapply local hiding because Roblox's character appearance/animation
+    -- systems can reset transparency or insert accessories after activation.
+    for _, object in ipairs(realCharacter:GetDescendants()) do
+        if object:IsA("BasePart") then
+            if InvisibleSavedParts[object] == nil then
+                InvisibleSavedParts[object] = object.LocalTransparencyModifier
+            end
+            object.LocalTransparencyModifier = 1
+        elseif object:IsA("ParticleEmitter")
+            or object:IsA("Trail")
+            or object:IsA("Beam") then
+            if InvisibleSavedEffects[object] == nil then
+                InvisibleSavedEffects[object] = object.Enabled
+            end
+            object.Enabled = false
+        end
+    end
 
     local camera = workspace.CurrentCamera
     local move = InvisibleGetMove()
@@ -2381,7 +2399,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v82", 11, C.muted
+    Sidebar, "universal hub v83", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -3608,7 +3626,7 @@ Sections.Commands = function()
                     H.StopFly()
                 end
             else
-                -- Invisible V82 flies using the independent visual rig.
+                -- Invisible V83 flies using the independent visual rig.
                 H.StopFly()
             end
 
@@ -5700,13 +5718,13 @@ _G.KHASTIFY_HUB_CLEANUP = function()
 end
 
 print("====================================")
-print("KHASTIFY'S UNIVERSAL HUB V82")
+print("KHASTIFY'S UNIVERSAL HUB V83")
 print("FRIENDS FILTER / INVISIBLE VISUAL UPDATE")
 print("FAVORITES SYSTEM ADDED")
 print("CHARMS ESP ADDED")
 print("SKELETON ESP ADDED")
 print("THROUGH-WALL ESP ENABLED")
-print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V82")
+print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V83")
 print("V53 MOVEMENT LAYOUT PRESERVED")
 print("CAMERA NAMETAGS SIZE 16")
 print("SPY SYSTEM PRESERVED")
