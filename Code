@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V137
+    KHASTIFY'S UNIVERSAL HUB V138
 
     NEW:
     - Favorites category
@@ -2812,7 +2812,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v136", 11, C.muted
+    Sidebar, "universal hub v138", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -6715,17 +6715,32 @@ function H.LarpRestoreFast(expectedCharacter)
     local character = expectedCharacter or LarpCharacter()
     if not character or LarpCharacter() ~= character then return end
     for _, item in ipairs(LarpItems) do
-        if item.enabled and item._restoreCharacter ~= character then
-            item._restoreCharacter = character
+        if item.enabled and item._restoreCharacter ~= character and not item._restoreBusy then
+            item._restoreBusy = true
             task.spawn(function()
                 local humanoid = character:FindFirstChildOfClass("Humanoid")
                     or character:WaitForChild("Humanoid", 10)
                 if not humanoid or not Alive or not item.enabled
-                    or LarpCharacter() ~= character then return end
-                local ok, success, err = pcall(LarpLoadAccessory, item)
-                if not ok or not success then
-                    warn("[KHASTIFY Larp] Restore:", tostring(ok and err or success))
+                    or LarpCharacter() ~= character then
+                    item._restoreBusy = false
+                    return
                 end
+                -- Only mark restored after the actual 3D attachment succeeds.
+                -- Retry transient appearance/asset-loading failures on respawn.
+                for attempt = 1, 8 do
+                    if not Alive or not item.enabled or LarpCharacter() ~= character then break end
+                    local ok, success, err = pcall(LarpLoadAccessory, item)
+                    if ok and success then
+                        item._restoreCharacter = character
+                        break
+                    end
+                    if attempt == 8 then
+                        warn("[KHASTIFY Larp] Restore failed:", tostring(ok and err or success))
+                    else
+                        task.wait(math.min(0.15 * attempt, 0.75))
+                    end
+                end
+                item._restoreBusy = false
             end)
         end
     end
@@ -7576,13 +7591,13 @@ H.Bind(LP.CharacterAdded, function(c)
         end
     end
 
-    -- V137: begin LARP restoration immediately, without waiting for the
+    -- V138: begin LARP restoration immediately, without waiting for the
     -- unrelated respawn movement/camera cleanup below.
     if Alive and LP.Character == c then
         H.LarpRestoreFast(c)
     end
 
-    -- V137: Roblox may replace body meshes/accessories while applying the
+    -- V138: Roblox may replace body meshes/accessories while applying the
     -- avatar description. Reapply after appearance completion as well.
     task.spawn(function()
         if not Alive or LP.Character ~= c then return end
@@ -7618,6 +7633,21 @@ H.Bind(LP.CharacterAdded, function(c)
                 end
             end
             H.LarpRestoreFast(c)
+            task.delay(0.8, function()
+                if not Alive or LP.Character ~= c then return end
+                for _, item in ipairs(LarpItems) do
+                    if item.enabled then
+                        if LarpBodyPartTypes[item.assetTypeId] then
+                            if item._bodyCharacter ~= c or not item._bodyChanges then
+                                item._restoreCharacter = nil
+                            end
+                        elseif not item.instance or item.instance.Parent ~= c then
+                            item._restoreCharacter = nil
+                        end
+                    end
+                end
+                H.LarpRestoreFast(c)
+            end)
         end
     end)
 
@@ -7767,7 +7797,7 @@ _G.KHASTIFY_HUB_CLEANUP = function()
 end
 
 print("====================================")
-print("KHASTIFY'S UNIVERSAL HUB V137")
+print("KHASTIFY'S UNIVERSAL HUB V138")
 print("FRIENDS FILTER / INVISIBLE VISUAL UPDATE")
 print("FAVORITES SYSTEM ADDED")
 print("CHARMS ESP ADDED")
