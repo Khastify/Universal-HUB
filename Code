@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V100
+    KHASTIFY'S UNIVERSAL HUB V101
 
     NEW:
     - Favorites category
@@ -262,7 +262,7 @@ function H.DrawLarp(parent, color)
     }, parent)
     H.Corner(inner, 34)
     local dollar = H.Create("TextLabel", {
-        Position = UDim2.fromOffset(22, 25),
+        Position = UDim2.fromOffset(23, 25),
         Size = UDim2.fromOffset(68, 70),
         BackgroundTransparency = 1,
         Text = "$",
@@ -704,7 +704,7 @@ function H.Dash()
 end
 
 --==================================================
--- INVISIBLE V100 - INDEPENDENT CLIENT-SIDE AVATAR
+-- INVISIBLE V101 - INDEPENDENT CLIENT-SIDE AVATAR
 --==================================================
 
 local OFFSET = 11.5
@@ -2491,7 +2491,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v100", 11, C.muted
+    Sidebar, "universal hub v101", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -3729,7 +3729,7 @@ Sections.Commands = function()
                     H.StopFly()
                 end
             else
-                -- Invisible V100 flies using the independent visual rig.
+                -- Invisible V101 flies using the independent visual rig.
                 H.StopFly()
             end
 
@@ -5100,38 +5100,81 @@ local function LarpCharacter()
     return LP.Character
 end
 
+local function LarpAttachLocally(character, humanoid, accessory)
+    local handle = accessory:FindFirstChild("Handle")
+    if not handle or not handle:IsA("BasePart") then
+        return false, "Accessory has no usable Handle"
+    end
+    local ok, err = pcall(function() humanoid:AddAccessory(accessory) end)
+    if not ok then return false, "Humanoid:AddAccessory failed: " .. tostring(err) end
+    -- On client-only rigs, AddAccessory may parent the item but not create
+    -- the attachment weld. Reconstruct it from matching attachments.
+    local weld = handle:FindFirstChild("AccessoryWeld")
+    if not weld then
+        for _, attachment in ipairs(handle:GetChildren()) do
+            if attachment:IsA("Attachment") then
+                local match
+                for _, part in ipairs(character:GetDescendants()) do
+                    if part:IsA("BasePart") and part ~= handle then
+                        local candidate = part:FindFirstChild(attachment.Name)
+                        if candidate and candidate:IsA("Attachment") then
+                            match = candidate
+                            break
+                        end
+                    end
+                end
+                if match then
+                    local joint = Instance.new("Weld")
+                    joint.Name = "AccessoryWeld"
+                    joint.Part0 = handle
+                    joint.Part1 = match.Parent
+                    joint.C0 = attachment.CFrame
+                    joint.C1 = match.CFrame
+                    joint.Parent = handle
+                    handle.CFrame = match.WorldCFrame * attachment.CFrame:Inverse()
+                    weld = joint
+                    break
+                end
+            end
+        end
+    end
+    if not weld then
+        return false, "Accessory loaded but no compatible rig attachment was found"
+    end
+    handle.CanCollide = false
+    handle.Massless = true
+    handle.LocalTransparencyModifier = 0
+    return true
+end
+
 local function LarpLoadAccessory(item)
     local character = LarpCharacter()
     local humanoid = character and character:FindFirstChildOfClass("Humanoid")
     if not humanoid then return false, "Character not ready" end
-
-    -- Reuse an already-equipped local accessory if the rig changed.
     if item.instance and item.instance.Parent == character then return true end
     if item.instance then pcall(function() item.instance:Destroy() end) end
     item.instance = nil
 
-    -- Roblox's ApplyDescription is often restricted in client contexts.
-    -- Load the actual accessory instance and attach it to the local rig.
+    -- The accessory's real mesh/texture must be available. A catalog
+    -- thumbnail is not sufficient to construct a wearable 3D object.
     local accessory
-    local errors = {}
+    local failures = {}
     local ok, assets = pcall(function()
         return game:GetObjects("rbxassetid://" .. tostring(item.id))
     end)
     if ok and type(assets) == "table" then
         for _, asset in ipairs(assets) do
-            if asset:IsA("Accessory") then
-                accessory = asset
-            elseif not accessory then
-                accessory = asset:FindFirstChildWhichIsA("Accessory", true)
-                if accessory then accessory.Parent = nil end
+            local found = asset:IsA("Accessory") and asset
+                or asset:FindFirstChildWhichIsA("Accessory", true)
+            if found and not accessory then
+                found.Parent = nil
+                accessory = found
             end
             if asset ~= accessory then pcall(function() asset:Destroy() end) end
-            if accessory then break end
         end
     else
-        errors[#errors + 1] = "GetObjects unavailable"
+        failures[#failures + 1] = "GetObjects: " .. tostring(assets)
     end
-
     if not accessory then
         local loaded, container = pcall(function()
             return InsertService:LoadAsset(item.id)
@@ -5141,22 +5184,19 @@ local function LarpLoadAccessory(item)
             if accessory then accessory.Parent = nil end
             container:Destroy()
         else
-            errors[#errors + 1] = "InsertService unavailable"
+            failures[#failures + 1] = "LoadAsset: " .. tostring(container)
         end
     end
-
     if not accessory then
-        return false, "Asset loading blocked by this experience/executor"
+        local detail = table.concat(failures, " | ")
+        warn("[KHASTIFY Larp] Asset " .. item.id .. " unavailable: " .. detail)
+        return false, "3D asset unavailable; client cannot load this accessory"
     end
-
-    local attached, attachError = pcall(function()
-        humanoid:AddAccessory(accessory)
-    end)
-    if not attached or accessory.Parent ~= character then
+    local attached, reason = LarpAttachLocally(character, humanoid, accessory)
+    if not attached then
         pcall(function() accessory:Destroy() end)
-        return false, "Accessory attachment failed: " .. tostring(attachError)
+        return false, reason
     end
-
     item.instance = accessory
     return true
 end
@@ -6307,13 +6347,13 @@ _G.KHASTIFY_HUB_CLEANUP = function()
 end
 
 print("====================================")
-print("KHASTIFY'S UNIVERSAL HUB V100")
+print("KHASTIFY'S UNIVERSAL HUB V101")
 print("FRIENDS FILTER / INVISIBLE VISUAL UPDATE")
 print("FAVORITES SYSTEM ADDED")
 print("CHARMS ESP ADDED")
 print("SKELETON ESP ADDED")
 print("THROUGH-WALL ESP ENABLED")
-print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V100")
+print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V101")
 print("V53 MOVEMENT LAYOUT PRESERVED")
 print("CAMERA NAMETAGS SIZE 16")
 print("SPY SYSTEM PRESERVED")
