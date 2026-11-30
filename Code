@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V111
+    KHASTIFY'S UNIVERSAL HUB V112
 
     NEW:
     - Favorites category
@@ -688,7 +688,7 @@ function H.Dash()
 end
 
 --==================================================
--- INVISIBLE V111 - INDEPENDENT CLIENT-SIDE AVATAR
+-- INVISIBLE V112 - INDEPENDENT CLIENT-SIDE AVATAR
 --==================================================
 
 local OFFSET = 11.5
@@ -2448,7 +2448,7 @@ H.Corner(Window, 17)
 H.Stroke(Window, C.border)
 
 --==================================================
--- V111: LOW-OVERHEAD TOPOGRAPHIC BACKGROUND
+-- V112: LOW-OVERHEAD TOPOGRAPHIC BACKGROUND
 -- Adapted from the supplied Python height-field / marching-squares
 -- concept. Pooled UI segments; no per-frame Instance allocation.
 --==================================================
@@ -2456,9 +2456,9 @@ local Topo = {}
 Topo.Enabled = true
 Topo.Running = true
 Topo.Phase = 0
-Topo.FPS = 9
-Topo.Spacing = 34
-Topo.MaxSegments = 320
+Topo.FPS = 10
+Topo.Spacing = 22
+Topo.MaxSegments = 620
 Topo.Levels = {-1.2, -0.8, -0.4, 0, 0.4, 0.8, 1.2}
 Topo.LineColor = C.purple
 Topo.Layer = H.Create("Frame", {
@@ -2500,6 +2500,7 @@ local function topoDrawSegment(x1, y1, x2, y2, levelIndex, count)
             BackgroundColor3 = Topo.LineColor,
             ZIndex = 1
         }, Topo.Layer)
+        H.Corner(line, UDim.new(1, 0))
         Topo.Pool[count] = line
     end
     local dx, dy = x2 - x1, y2 - y1
@@ -2615,33 +2616,20 @@ for _, obj in ipairs(Window:GetDescendants()) do topoSurface(obj) end
 
 local Sidebar = H.Create("Frame", {
     Size = UDim2.fromOffset(SIDE, HEIGHT),
-    BackgroundColor3 = C.side,
+    BackgroundTransparency = 1,
     BorderSizePixel = 0,
-    ClipsDescendants = true
+    ClipsDescendants = false
 }, Window)
 
-H.Corner(Sidebar, 17)
+-- No opaque sidebar fill or divider: the contours flow beneath the tabs.
 
-H.Create("Frame", {
-    Position = UDim2.new(1, -18, 0, 0),
-    Size = UDim2.new(0, 18, 1, 0),
-    BackgroundColor3 = C.side,
-    BorderSizePixel = 0
-}, Sidebar)
-
-H.Create("Frame", {
-    Position = UDim2.new(1, -1, 0, 0),
-    Size = UDim2.new(0, 1, 1, 0),
-    BackgroundColor3 = C.border,
-    BorderSizePixel = 0
-}, Sidebar)
 
 local Brand = H.Label(Sidebar, "KHASTIFY", 16, C.text, true)
 Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v111", 11, C.muted
+    Sidebar, "universal hub v112", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -2890,6 +2878,7 @@ for i, entry in ipairs(Navigation) do
         Position = UDim2.fromOffset(12, y),
         Size = UDim2.fromOffset(150, 46),
         BackgroundColor3 = C.side,
+        BackgroundTransparency = 1,
         BorderSizePixel = 0,
         Text = "",
         AutoButtonColor = false
@@ -2938,6 +2927,7 @@ function H.UpdateNav()
 
         data.button.BackgroundColor3 =
             selected and C.selected or C.side
+        data.button.BackgroundTransparency = selected and 0.08 or 1
 
         data.label.TextColor3 =
             selected and C.purple or C.muted
@@ -3881,7 +3871,7 @@ Sections.Commands = function()
                     H.StopFly()
                 end
             else
-                -- Invisible V111 flies using the independent visual rig.
+                -- Invisible V112 flies using the independent visual rig.
                 H.StopFly()
             end
 
@@ -6997,13 +6987,13 @@ _G.KHASTIFY_HUB_CLEANUP = function()
 end
 
 print("====================================")
-print("KHASTIFY'S UNIVERSAL HUB V111")
+print("KHASTIFY'S UNIVERSAL HUB V112")
 print("FRIENDS FILTER / INVISIBLE VISUAL UPDATE")
 print("FAVORITES SYSTEM ADDED")
 print("CHARMS ESP ADDED")
 print("SKELETON ESP ADDED")
 print("THROUGH-WALL ESP ENABLED")
-print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V111")
+print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V112")
 print("V53 MOVEMENT LAYOUT PRESERVED")
 print("CAMERA NAMETAGS SIZE 16")
 print("SPY SYSTEM PRESERVED")
