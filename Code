@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V126
+    KHASTIFY'S UNIVERSAL HUB V127
 
     NEW:
     - Favorites category
@@ -734,7 +734,7 @@ function H.Dash()
 end
 
 --==================================================
--- INVISIBLE V126 - INDEPENDENT CLIENT-SIDE AVATAR
+-- INVISIBLE V127 - INDEPENDENT CLIENT-SIDE AVATAR
 --==================================================
 
 local OFFSET = 11.5
@@ -2548,7 +2548,7 @@ H.Corner(Window, 17)
 H.Stroke(Window, C.border)
 
 --==================================================
--- V126: LOW-OVERHEAD TOPOGRAPHIC BACKGROUND
+-- V127: LOW-OVERHEAD TOPOGRAPHIC BACKGROUND
 -- Adapted from the supplied Python height-field / marching-squares
 -- concept. Pooled UI segments; no per-frame Instance allocation.
 --==================================================
@@ -2796,7 +2796,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v126", 11, C.muted
+    Sidebar, "universal hub v127", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -4038,7 +4038,7 @@ Sections.Commands = function()
                     H.StopFly()
                 end
             else
-                -- Invisible V126 flies using the independent visual rig.
+                -- Invisible V127 flies using the independent visual rig.
                 H.StopFly()
             end
 
@@ -7287,12 +7287,11 @@ task.defer(function()
 end)
 
 --==================================================
--- V126 CUSTOM OVERHEAD VOICE / CHAT APPEARANCE
+-- V127 CUSTOM CHAT BUBBLE APPEARANCE
 --==================================================
 -- BubbleChatConfiguration controls the native text bubble shape.
 -- Roblox may restrict the built-in voice microphone; the badge below
 -- does not claim to remove system-owned CoreGui voice indicators.
-local Overhead = {badges = {}, running = true}
 local TextChatService = game:GetService("TextChatService")
 local BubbleConfig = TextChatService:FindFirstChildOfClass("BubbleChatConfiguration")
 local OldBubbleAppearance = {}
@@ -7308,102 +7307,13 @@ if BubbleConfig then
     end)
 end
 
-local function CreateVoiceBadge(player, character)
-    local head = character:FindFirstChild("Head") or character:WaitForChild("Head", 8)
-    if not head or not Overhead.running then return end
-    if Overhead.badges[player] then
-        Overhead.badges[player]:Destroy()
-    end
-    local badge = Instance.new("BillboardGui")
-    badge.Name = "KhastifyVoiceBadge"
-    badge.Adornee = head
-    badge.AlwaysOnTop = true
-    badge.LightInfluence = 0
-    badge.Size = UDim2.fromOffset(34, 34)
-    badge.StudsOffsetWorldSpace = Vector3.new(0, 2.0, 0)
-    badge.MaxDistance = 85
-    badge.Parent = LP:WaitForChild("PlayerGui")
-    local circle = Instance.new("Frame")
-    circle.Name = "MicCircle"
-    circle.Size = UDim2.fromScale(1, 1)
-    circle.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-    circle.BackgroundTransparency = 0
-    circle.BorderSizePixel = 0
-    circle.Parent = badge
-    local corner = Instance.new("UICorner")
-    corner.CornerRadius = UDim.new(1, 0)
-    corner.Parent = circle
-    local outline = Instance.new("UIStroke")
-    outline.Color = C.purple
-    outline.Thickness = 1.7
-    outline.Transparency = 0
-    outline.Parent = circle
-    local line = Instance.new("Frame")
-    line.Name = "VoiceLevel"
-    line.AnchorPoint = Vector2.new(0.5, 0.5)
-    line.Position = UDim2.fromScale(0.5, 0.5)
-    line.Size = UDim2.fromOffset(3, 6)
-    line.BackgroundColor3 = C.purple
-    line.BackgroundTransparency = 0
-    line.BorderSizePixel = 0
-    line.Parent = circle
-    local round = Instance.new("UICorner")
-    round.CornerRadius = UDim.new(1, 0)
-    round.Parent = line
-    Overhead.badges[player] = badge
-end
-
-local function TrackVoicePlayer(player)
-    if player.Character then task.spawn(CreateVoiceBadge, player, player.Character) end
-    H.Bind(player.CharacterAdded, function(character)
-        task.spawn(CreateVoiceBadge, player, character)
-    end)
-end
-for _, player in ipairs(Players:GetPlayers()) do TrackVoicePlayer(player) end
-H.Bind(Players.PlayerAdded, TrackVoicePlayer)
-H.Bind(Players.PlayerRemoving, function(player)
-    if Overhead.badges[player] then
-        Overhead.badges[player]:Destroy()
-        Overhead.badges[player] = nil
-    end
-end)
-
--- Smooth, subtle idle animation. When an accessible AudioAnalyzer is
--- attached to the player's character, use its real RMS audio level.
--- Without that data, the badge remains in idle mode rather than
--- falsely indicating that the player is speaking.
-local voiceClock = 0
-H.Bind(Run.RenderStepped, function(dt)
-    if not Overhead.running then return end
-    voiceClock += dt
-    for player, badge in pairs(Overhead.badges) do
-        if badge.Parent then
-            local line = badge:FindFirstChild("MicCircle")
-            line = line and line:FindFirstChild("VoiceLevel")
-            if line then
-                local idle = 5 + math.sin(voiceClock * 2.3 + player.UserId % 13) * 1.1
-                local height = idle
-                local character = player.Character
-                local analyzer = character and character:FindFirstChildWhichIsA("AudioAnalyzer", true)
-                if analyzer then
-                    local ok, rms = pcall(function() return analyzer.RmsLevel end)
-                    if ok and type(rms) == "number" and rms > 0.012 then
-                        height = math.clamp(6 + rms * 100, 7, 23)
-                    end
-                end
-                line.Size = UDim2.fromOffset(3, height)
-            end
-        end
-    end
-end)
+-- Custom voice badges removed; native Roblox microphone indicators are unchanged.
 
 --==================================================
 -- CLEANUP
 --==================================================
 
 _G.KHASTIFY_HUB_CLEANUP = function()
-    Overhead.running = false
-    for _, badge in pairs(Overhead.badges) do badge:Destroy() end
     for property, value in pairs(OldBubbleAppearance) do
         if BubbleConfig then pcall(function() BubbleConfig[property] = value end) end
     end
@@ -7460,13 +7370,13 @@ _G.KHASTIFY_HUB_CLEANUP = function()
 end
 
 print("====================================")
-print("KHASTIFY'S UNIVERSAL HUB V126")
+print("KHASTIFY'S UNIVERSAL HUB V127")
 print("FRIENDS FILTER / INVISIBLE VISUAL UPDATE")
 print("FAVORITES SYSTEM ADDED")
 print("CHARMS ESP ADDED")
 print("SKELETON ESP ADDED")
 print("THROUGH-WALL ESP ENABLED")
-print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V126")
+print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V127")
 print("V53 MOVEMENT LAYOUT PRESERVED")
 print("CAMERA NAMETAGS SIZE 16")
 print("SPY SYSTEM PRESERVED")
