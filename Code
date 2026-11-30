@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V78
+    KHASTIFY'S UNIVERSAL HUB V79
 
     NEW:
     - Favorites category
@@ -670,315 +670,351 @@ function H.Dash()
 end
 
 --==================================================
--- INVISIBLE
+-- INVISIBLE V79 - INDEPENDENT CLIENT-SIDE AVATAR
 --==================================================
 
-local OFFSET = 11
+local OFFSET = 35
 local InvisibleActive = false
-
 local VisualAvatar
-local InvisibleFloor
+local VisualRoot
+local VisualHumanoid
+local InvisibleFloor -- Retained for compatibility with existing ray exclusions.
 local InvisibleIndicator
-
-local PartPairs = {}
-local Transparency = {}
-local OriginalEffects = {}
-
 local OriginalCameraSubject
 local OriginalCameraType
 local OriginalCameraOffset
+local InvisibleSavedPivot
+local InvisibleSavedAnchored
+local InvisibleSavedAutoRotate
+local InvisibleSavedPlatformStand
+local InvisibleSavedParts = {}
+local InvisibleSavedEffects = {}
+local InvisibleConnections = {}
+local InvisibleTracks = {}
+local InvisibleJumpRequested = false
+local InvisibleMove = Vector3.zero
+local InvisibleControls
+local InvisibleLastGrounded = false
+local InvisibleFlyVelocity
+local InvisibleFlyGyro
 
-local LastGroundY
-local FloorY
+local function InvisibleDisconnect()
+    for _, connection in ipairs(InvisibleConnections) do
+        pcall(function() connection:Disconnect() end)
+    end
+    table.clear(InvisibleConnections)
+end
 
 function H.RestoreTransparency()
-    for part, value in pairs(Transparency) do
+    for part, value in pairs(InvisibleSavedParts) do
         if part and part.Parent then
             part.LocalTransparencyModifier = value
         end
     end
+    table.clear(InvisibleSavedParts)
 
-    table.clear(Transparency)
-
-    for effect, wasEnabled in pairs(OriginalEffects) do
-        if effect and effect.Parent then
-            effect.Enabled = wasEnabled
-        end
+    for effect, enabled in pairs(InvisibleSavedEffects) do
+        if effect and effect.Parent then effect.Enabled = enabled end
     end
-    table.clear(OriginalEffects)
+    table.clear(InvisibleSavedEffects)
+end
+
+local function InvisibleStopFly()
+    if InvisibleFlyVelocity then InvisibleFlyVelocity:Destroy() end
+    if InvisibleFlyGyro then InvisibleFlyGyro:Destroy() end
+    InvisibleFlyVelocity = nil
+    InvisibleFlyGyro = nil
+    if VisualHumanoid and VisualHumanoid.Parent then
+        VisualHumanoid.PlatformStand = false
+    end
 end
 
 function H.DestroyInvisible()
+    InvisibleDisconnect()
+    InvisibleStopFly()
+    for _, track in pairs(InvisibleTracks) do
+        pcall(function() track:Stop(0) track:Destroy() end)
+    end
+    table.clear(InvisibleTracks)
     if VisualAvatar then VisualAvatar:Destroy() end
     if InvisibleFloor then InvisibleFloor:Destroy() end
     if InvisibleIndicator then InvisibleIndicator:Destroy() end
-
     VisualAvatar = nil
+    VisualRoot = nil
+    VisualHumanoid = nil
     InvisibleFloor = nil
     InvisibleIndicator = nil
-
-    table.clear(PartPairs)
+    InvisibleControls = nil
+    InvisibleMove = Vector3.zero
+    InvisibleJumpRequested = false
 end
 
 function H.PartPath(obj, ancestor)
     local pieces = {}
     local current = obj
-
     while current and current ~= ancestor do
         local index = 0
-
         for _, sibling in ipairs(current.Parent:GetChildren()) do
-            if sibling.Name == current.Name
-                and sibling.ClassName == current.ClassName then
-
+            if sibling.Name == current.Name and sibling.ClassName == current.ClassName then
                 index += 1
                 if sibling == current then break end
             end
         end
-
-        table.insert(
-            pieces, 1,
-            current.ClassName .. ":"
-                .. current.Name .. ":" .. index
-        )
-
+        table.insert(pieces, 1, current.ClassName .. ":" .. current.Name .. ":" .. index)
         current = current.Parent
     end
-
     return table.concat(pieces, "/")
 end
 
 function H.MakeVisual()
-    local c = H.Char()
-    if not c then return nil end
-
-    local archivable = c.Archivable
-    c.Archivable = true
-
-    local ok, clone = pcall(function()
-        return c:Clone()
-    end)
-
-    c.Archivable = archivable
-
+    local character = H.Char()
+    if not character then return nil end
+    local wasArchivable = character.Archivable
+    character.Archivable = true
+    local ok, clone = pcall(function() return character:Clone() end)
+    character.Archivable = wasArchivable
     if not ok or not clone then return nil end
 
     clone.Name = "KHASTIFY_VisibleAvatar"
-
-    for _, obj in ipairs(clone:GetDescendants()) do
-        if obj:IsA("Script") or obj:IsA("LocalScript") then
-            obj:Destroy()
-
-        elseif obj:IsA("JointInstance")
-            or obj:IsA("WeldConstraint")
-            or obj:IsA("Constraint") then
-            obj:Destroy()
-
-        elseif obj:IsA("BasePart") then
-            obj.Anchored = true
-            obj.CanCollide = false
-            obj.CanTouch = false
-            obj.CanQuery = false
-            obj.CastShadow = false
-            obj.LocalTransparencyModifier = 0
-
-            if obj.Name == "HumanoidRootPart" then
-                obj.Transparency = 1
-            else
-                -- Fully render the visual body without making naturally
-                -- invisible rig components visible.
-                if obj.Transparency > 0 and obj.Transparency < 1 then
-                    obj.Transparency = 0
-                end
-            end
-
-        elseif obj:IsA("Decal") or obj:IsA("Texture") then
-            obj.Transparency = 0
-
-        elseif obj:IsA("ParticleEmitter")
-            or obj:IsA("Trail")
-            or obj:IsA("Beam") then
-            -- Keep the source accessory's effect settings in the
-            -- rendered avatar. No artificial disabling.
-            -- The original underground copy is silenced separately.
-        end
-    end
-
-    local lookup = {}
-
-    for _, part in ipairs(clone:GetDescendants()) do
-        if part:IsA("BasePart") then
-            lookup[H.PartPath(part, clone)] = part
-        end
-    end
-
-    table.clear(PartPairs)
-
-    for _, part in ipairs(c:GetDescendants()) do
-        if part:IsA("BasePart") then
-            local matching = lookup[H.PartPath(part, c)]
-
-            if matching then
-                table.insert(PartPairs, {
-                    source = part,
-                    visual = matching
-                })
+    for _, object in ipairs(clone:GetDescendants()) do
+        if object:IsA("Script") or object:IsA("LocalScript") then
+            object:Destroy()
+        elseif object:IsA("BasePart") then
+            -- Preserve the avatar's actual rig, Motor6Ds and collisions.
+            -- A physics-driven humanoid avoids arbitrary vertical offsets.
+            object.Anchored = false
+            object.CanTouch = false
+            object.LocalTransparencyModifier = 0
+            if object.Name == "HumanoidRootPart" then
+                object.Transparency = 1
+                object.CanCollide = false
+            elseif object.Transparency > 0 and object.Transparency < 1 then
+                object.Transparency = 0
             end
         end
     end
 
+    local humanoid = clone:FindFirstChildOfClass("Humanoid")
+    local root = clone:FindFirstChild("HumanoidRootPart")
+    if not humanoid or not root then
+        clone:Destroy()
+        return nil
+    end
+    humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+    humanoid.AutoRotate = true
+    clone.PrimaryPart = root
     clone.Parent = workspace
+    clone:PivotTo(character:GetPivot())
     return clone
 end
 
 function H.GroundAt(x, z, referenceY)
     local params = RaycastParams.new()
     params.FilterType = Enum.RaycastFilterType.Exclude
-
     local excluded = {}
-
     if H.Char() then table.insert(excluded, H.Char()) end
     if VisualAvatar then table.insert(excluded, VisualAvatar) end
-    if InvisibleFloor then table.insert(excluded, InvisibleFloor) end
     if AirPlatform then table.insert(excluded, AirPlatform) end
-
     params.FilterDescendantsInstances = excluded
-
     local result = workspace:Raycast(
-        Vector3.new(x, referenceY + 14, z),
-        Vector3.new(0, -32, 0),
+        Vector3.new(x, referenceY + 10, z),
+        Vector3.new(0, -30, 0),
         params
     )
-
-    if result and result.Normal.Y > 0.35 then
-        return result.Position.Y
-    end
-
-    return nil
+    return result and result.Position.Y or nil
 end
 
 function H.SetBodyY(y)
-    local c, r = H.Char(), H.Root()
-    if not c or not r then return end
-
-    local delta = y - r.Position.Y
-
-    if math.abs(delta) > 0.001 then
-        c:PivotTo(
-            c:GetPivot() + Vector3.new(0, delta, 0)
-        )
+    local character, root = H.Char(), H.Root()
+    if character and root then
+        character:PivotTo(character:GetPivot() + Vector3.new(0, y - root.Position.Y, 0))
     end
 end
 
 function H.RestoreCamera()
     local camera = workspace.CurrentCamera
-    local h = H.Hum()
-
-    if h and OriginalCameraOffset then
-        h.CameraOffset = OriginalCameraOffset
+    local humanoid = H.Hum()
+    if humanoid and OriginalCameraOffset then
+        humanoid.CameraOffset = OriginalCameraOffset
     end
-
     if camera then
-        camera.CameraType =
-            OriginalCameraType or Enum.CameraType.Custom
-
-        if OriginalCameraSubject
-            and OriginalCameraSubject.Parent then
+        camera.CameraType = OriginalCameraType or Enum.CameraType.Custom
+        if OriginalCameraSubject and OriginalCameraSubject.Parent then
             camera.CameraSubject = OriginalCameraSubject
-        elseif h then
-            camera.CameraSubject = h
+        elseif humanoid then
+            camera.CameraSubject = humanoid
         end
     end
-
     OriginalCameraSubject = nil
     OriginalCameraType = nil
     OriginalCameraOffset = nil
 end
 
+-- The visual model has its own physics rig; no part-by-part mirror is needed.
 function H.MirrorAvatar()
-    if not InvisibleActive or not VisualAvatar then return end
+end
 
-    local offset = Vector3.new(0, OFFSET - 0.85, 0)
+local function InvisibleGetMove()
+    if InvisibleControls then
+        local ok, vector = pcall(function()
+            return InvisibleControls:GetMoveVector()
+        end)
+        if ok and typeof(vector) == "Vector3" then
+            return vector
+        end
+    end
+    -- Keyboard fallback if PlayerModule is unavailable.
+    local x, z = 0, 0
+    if UIS:IsKeyDown(Enum.KeyCode.W) then z -= 1 end
+    if UIS:IsKeyDown(Enum.KeyCode.S) then z += 1 end
+    if UIS:IsKeyDown(Enum.KeyCode.A) then x -= 1 end
+    if UIS:IsKeyDown(Enum.KeyCode.D) then x += 1 end
+    local v = Vector3.new(x, 0, z)
+    return v.Magnitude > 1 and v.Unit or v
+end
 
-    for _, pair in ipairs(PartPairs) do
-        if pair.source.Parent and pair.visual.Parent then
-            pair.visual.CFrame = pair.source.CFrame + offset
-            pair.visual.Size = pair.source.Size
+local function InvisibleStartFly()
+    if not VisualRoot or not VisualHumanoid then return end
+    InvisibleStopFly()
+    VisualHumanoid.PlatformStand = true
+    InvisibleFlyVelocity = Instance.new("BodyVelocity")
+    InvisibleFlyVelocity.Name = "KHASTIFY_VisualFly"
+    InvisibleFlyVelocity.MaxForce = Vector3.new(1e9, 1e9, 1e9)
+    InvisibleFlyVelocity.Parent = VisualRoot
+    InvisibleFlyGyro = Instance.new("BodyGyro")
+    InvisibleFlyGyro.MaxTorque = Vector3.new(1e9, 1e9, 1e9)
+    InvisibleFlyGyro.P = 9000
+    InvisibleFlyGyro.Parent = VisualRoot
+end
+
+local function InvisibleAnimate()
+    if not VisualHumanoid then return end
+    local originalHumanoid = H.Hum()
+    local sourceAnimator = originalHumanoid and originalHumanoid:FindFirstChildOfClass("Animator")
+    local targetAnimator = VisualHumanoid:FindFirstChildOfClass("Animator")
+    if not targetAnimator then
+        targetAnimator = Instance.new("Animator")
+        targetAnimator.Parent = VisualHumanoid
+    end
+    if not sourceAnimator then return end
+
+    local current = {}
+    for _, sourceTrack in ipairs(sourceAnimator:GetPlayingAnimationTracks()) do
+        local animation = sourceTrack.Animation
+        if animation and animation.AnimationId ~= "" then
+            local id = animation.AnimationId
+            current[id] = true
+            if not InvisibleTracks[id] then
+                local ok, track = pcall(function()
+                    return targetAnimator:LoadAnimation(animation)
+                end)
+                if ok and track then
+                    InvisibleTracks[id] = track
+                    pcall(function()
+                        track.Priority = sourceTrack.Priority
+                        track:Play(0.12)
+                    end)
+                end
+            end
+            local visualTrack = InvisibleTracks[id]
+            if visualTrack then
+                pcall(function()
+                    visualTrack:AdjustSpeed(sourceTrack.Speed)
+                end)
+            end
+        end
+    end
+    for id, track in pairs(InvisibleTracks) do
+        if not current[id] then
+            pcall(function() track:Stop(0.12) track:Destroy() end)
+            InvisibleTracks[id] = nil
         end
     end
 end
 
--- Restored from KHASTIFY'S UNIVERSAL HUB V17.
 function H.SetInvisible(enabled)
-    local c, r, h = H.Char(), H.Root(), H.Hum()
+    local character, root, humanoid = H.Char(), H.Root(), H.Hum()
     local camera = workspace.CurrentCamera
 
     if not enabled then
-        if InvisibleActive and c then
-            c:PivotTo(c:GetPivot() + Vector3.new(0, OFFSET, 0))
-            if r then
-                r.AssemblyLinearVelocity = Vector3.zero
-                r.AssemblyAngularVelocity = Vector3.zero
-            end
-        end
-
+        local finalPivot = VisualAvatar and VisualAvatar.Parent and VisualAvatar:GetPivot()
         InvisibleActive = false
-        H.RestoreCamera()
         H.DestroyInvisible()
-        H.RestoreTransparency()
-
-        if not State.noclip then
-            H.RestoreCollision()
+        if character and root then
+            root.Anchored = InvisibleSavedAnchored == true
+            humanoid = H.Hum()
+            if humanoid then
+                humanoid.PlatformStand = InvisibleSavedPlatformStand == true
+                humanoid.AutoRotate = InvisibleSavedAutoRotate ~= false
+            end
+            if finalPivot then
+                -- Option B: restore at the visual avatar's final location.
+                character:PivotTo(finalPivot)
+            elseif InvisibleSavedPivot then
+                character:PivotTo(InvisibleSavedPivot)
+            end
+            root.AssemblyLinearVelocity = Vector3.zero
+            root.AssemblyAngularVelocity = Vector3.zero
         end
-
-        FloorY = nil
-        LastGroundY = nil
+        H.RestoreTransparency()
+        H.RestoreCamera()
+        if State.fly and character and root then H.StartFly() end
+        if not State.noclip then H.RestoreCollision() end
+        InvisibleSavedPivot = nil
+        InvisibleSavedAnchored = nil
+        InvisibleSavedAutoRotate = nil
+        InvisibleSavedPlatformStand = nil
         return
     end
 
-    if InvisibleActive or not c or not r or not h then return end
-
+    if InvisibleActive or not character or not root or not humanoid then return end
     local clone = H.MakeVisual()
     if not clone then
         State.invisible = false
         return
     end
     VisualAvatar = clone
+    VisualRoot = clone:FindFirstChild("HumanoidRootPart")
+    VisualHumanoid = clone:FindFirstChildOfClass("Humanoid")
+    InvisibleSavedPivot = character:GetPivot()
+    InvisibleSavedAnchored = root.Anchored
+    InvisibleSavedAutoRotate = humanoid.AutoRotate
+    InvisibleSavedPlatformStand = humanoid.PlatformStand
 
     if camera then
         OriginalCameraSubject = camera.CameraSubject
         OriginalCameraType = camera.CameraType
     end
-    OriginalCameraOffset = h.CameraOffset
+    OriginalCameraOffset = humanoid.CameraOffset
 
-    LastGroundY = H.GroundAt(r.Position.X, r.Position.Z, r.Position.Y)
-        or (r.Position.Y - 3.2)
-
-    for _, part in ipairs(c:GetDescendants()) do
-        if part:IsA("BasePart") then
-            Transparency[part] = part.LocalTransparencyModifier
+    for _, obj in ipairs(character:GetDescendants()) do
+        if obj:IsA("BasePart") then
+            InvisibleSavedParts[obj] = obj.LocalTransparencyModifier
+            obj.LocalTransparencyModifier = 1
+        elseif obj:IsA("ParticleEmitter")
+            or obj:IsA("Trail")
+            or obj:IsA("Beam") then
+            InvisibleSavedEffects[obj] = obj.Enabled
+            obj.Enabled = false
         end
     end
 
+    if FlyVelocity or FlyGyro then H.StopFly() end
     H.Noclip()
-    c:PivotTo(c:GetPivot() + Vector3.new(0, -OFFSET, 0))
-    r.AssemblyLinearVelocity = Vector3.zero
-    r.AssemblyAngularVelocity = Vector3.zero
+    character:PivotTo(InvisibleSavedPivot + Vector3.new(0, -OFFSET, 0))
+    root.AssemblyLinearVelocity = Vector3.zero
+    root.AssemblyAngularVelocity = Vector3.zero
+    root.Anchored = true
+    humanoid.AutoRotate = false
 
-    for _, part in ipairs(c:GetDescendants()) do
-        if part:IsA("BasePart") then
-            part.LocalTransparencyModifier = 1
-        elseif part:IsA("ParticleEmitter")
-            or part:IsA("Trail")
-            or part:IsA("Beam") then
-            -- Prevent the original effects from rendering underground.
-            OriginalEffects[part] = part.Enabled
-            part.Enabled = false
-        end
-    end
+    local ok, controls = pcall(function()
+        return require(LP:WaitForChild("PlayerScripts"):WaitForChild("PlayerModule")):GetControls()
+    end)
+    if ok then InvisibleControls = controls end
 
-    FloorY = r.Position.Y - 3.2
-    InvisibleFloor = H.Platform("KHASTIFY_InvisibleSupport", Vector3.new(14, 0.5, 14))
+    table.insert(InvisibleConnections, UIS.JumpRequest:Connect(function()
+        InvisibleJumpRequested = true
+    end))
 
     InvisibleIndicator = H.Create("ScreenGui", {
         Name = "KHASTIFY_InvisibleIndicator",
@@ -1002,53 +1038,67 @@ function H.SetInvisible(enabled)
     }, InvisibleIndicator)
 
     InvisibleActive = true
-    H.MirrorAvatar()
-
     if camera then
         camera.CameraType = Enum.CameraType.Custom
-        camera.CameraSubject = h
-        h.CameraOffset = OriginalCameraOffset + Vector3.new(0, OFFSET, 0)
+        camera.CameraSubject = VisualHumanoid
     end
 end
 
 function H.UpdateInvisible()
-    if not InvisibleActive then return end
-    local r = H.Root()
-    if not r then return end
+    if not InvisibleActive or not VisualAvatar or not VisualRoot
+        or not VisualHumanoid then return end
 
-    H.Noclip()
-    local p = r.Position
-    local ground = H.GroundAt(p.X, p.Z, p.Y + OFFSET)
+    local realCharacter, realRoot = H.Char(), H.Root()
+    if not realCharacter or not realRoot or not realRoot.Parent then
+        State.invisible = false
+        H.SetInvisible(false)
+        return
+    end
 
-    if ground then
-        local difference = ground - LastGroundY
-        if (difference >= 0 and difference <= 3.5)
-            or (difference < 0 and difference >= -5) then
-            H.SetBodyY(r.Position.Y + difference)
-            LastGroundY = ground
+    -- Keep the real avatar fixed underground, independently of the visual.
+    local target = InvisibleSavedPivot
+        and (InvisibleSavedPivot + Vector3.new(0, -OFFSET, 0))
+    if target and (realCharacter:GetPivot().Position - target.Position).Magnitude > 0.05 then
+        realCharacter:PivotTo(target)
+    end
+    if not realRoot.Anchored then realRoot.Anchored = true end
+    realRoot.AssemblyLinearVelocity = Vector3.zero
+    realRoot.AssemblyAngularVelocity = Vector3.zero
+
+    local camera = workspace.CurrentCamera
+    local move = InvisibleGetMove()
+    local direction = Vector3.zero
+    if camera then
+        local forward = Vector3.new(camera.CFrame.LookVector.X, 0, camera.CFrame.LookVector.Z)
+        local right = Vector3.new(camera.CFrame.RightVector.X, 0, camera.CFrame.RightVector.Z)
+        if forward.Magnitude > 0.001 then forward = forward.Unit end
+        if right.Magnitude > 0.001 then right = right.Unit end
+        direction = right * move.X - forward * move.Z
+        if direction.Magnitude > 1 then direction = direction.Unit end
+    end
+
+    if State.fly then
+        if not InvisibleFlyVelocity then InvisibleStartFly() end
+        local flyDirection = direction
+        if UIS:IsKeyDown(Enum.KeyCode.Space) then flyDirection += Vector3.yAxis end
+        if UIS:IsKeyDown(Enum.KeyCode.LeftControl) then flyDirection -= Vector3.yAxis end
+        if InvisibleFlyVelocity then
+            InvisibleFlyVelocity.Velocity =
+                (flyDirection.Magnitude > 0 and flyDirection.Unit or Vector3.zero)
+                * State.flySpeed
+        end
+        if InvisibleFlyGyro and camera then
+            InvisibleFlyGyro.CFrame = camera.CFrame
+        end
+    else
+        if InvisibleFlyVelocity then InvisibleStopFly() end
+        VisualHumanoid:Move(direction, false)
+        if InvisibleJumpRequested or UIS:IsKeyDown(Enum.KeyCode.Space) then
+            VisualHumanoid.Jump = true
         end
     end
-
-    p = r.Position
-    FloorY = LastGroundY - OFFSET
-    if InvisibleFloor then
-        InvisibleFloor.Position = Vector3.new(p.X, FloorY - 0.25, p.Z)
-    end
-
-    if not State.fly then
-        local minimumY = FloorY + 3.2
-        local maximumY = LastGroundY - 4.5
-
-        if r.Position.Y < minimumY then
-            H.SetBodyY(minimumY)
-            local v = r.AssemblyLinearVelocity
-            r.AssemblyLinearVelocity = Vector3.new(v.X, math.max(0, v.Y), v.Z)
-        elseif r.Position.Y > maximumY then
-            H.SetBodyY(maximumY)
-            local v = r.AssemblyLinearVelocity
-            r.AssemblyLinearVelocity = Vector3.new(v.X, math.min(0, v.Y), v.Z)
-        end
-    end
+    InvisibleJumpRequested = false
+    InvisibleAnimate()
 end
 
 --==================================================
@@ -2281,7 +2331,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v78", 11, C.muted
+    Sidebar, "universal hub v79", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -3501,9 +3551,14 @@ Sections.Commands = function()
         function(status)
             State.fly = not State.fly
 
-            if State.fly then
-                H.StartFly()
+            if not InvisibleActive then
+                if State.fly then
+                    H.StartFly()
+                else
+                    H.StopFly()
+                end
             else
+                -- Invisible V79 flies using the independent visual rig.
                 H.StopFly()
             end
 
@@ -5413,7 +5468,7 @@ H.Bind(Run.RenderStepped, function()
     -- Match camera updates without rebuilding any skeleton frames.
     if State.skeleton then H.UpdateSkeletons() end
 
-    if State.fly and FlyVelocity and FlyGyro then
+    if State.fly and not InvisibleActive and FlyVelocity and FlyGyro then
         local camera = workspace.CurrentCamera
         if not camera then return end
 
@@ -5595,13 +5650,13 @@ _G.KHASTIFY_HUB_CLEANUP = function()
 end
 
 print("====================================")
-print("KHASTIFY'S UNIVERSAL HUB V78")
+print("KHASTIFY'S UNIVERSAL HUB V79")
 print("FRIENDS FILTER / INVISIBLE VISUAL UPDATE")
 print("FAVORITES SYSTEM ADDED")
 print("CHARMS ESP ADDED")
 print("SKELETON ESP ADDED")
 print("THROUGH-WALL ESP ENABLED")
-print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V78")
+print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V79")
 print("V53 MOVEMENT LAYOUT PRESERVED")
 print("CAMERA NAMETAGS SIZE 16")
 print("SPY SYSTEM PRESERVED")
