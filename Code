@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V92
+    KHASTIFY'S UNIVERSAL HUB V93
 
     NEW:
     - Favorites category
@@ -674,7 +674,7 @@ function H.Dash()
 end
 
 --==================================================
--- INVISIBLE V92 - INDEPENDENT CLIENT-SIDE AVATAR
+-- INVISIBLE V93 - INDEPENDENT CLIENT-SIDE AVATAR
 --==================================================
 
 local OFFSET = 11.5
@@ -694,7 +694,7 @@ local InvisibleSavedAutoRotate
 local InvisibleSavedPlatformStand
 local InvisibleSavedParts = {}
 
--- SPAWN POINT V92: persistent return across automatic script reloads.
+-- SPAWN POINT V93: persistent return across automatic script reloads.
 -- This is an opt-in feature; it remembers the last visible position once/sec.
 local SpawnPointFile = "KHASTIFY_SpawnPoint.json"
 SpawnPoint = {enabled = false, pending = nil, restoring = false, rejoining = false}
@@ -743,25 +743,47 @@ function H.SpawnPointRestore(character)
     if not SpawnPoint.pending or SpawnPoint.restoring then return end
     SpawnPoint.restoring = true
     local destination = SpawnPoint.pending
-    SpawnPoint.pending = nil
     task.spawn(function()
-        local root = character:WaitForChild("HumanoidRootPart", 12)
-        if root and LP.Character == character then
-            task.wait(0.45)
-            if LP.Character == character and root.Parent then
+        local root = character:WaitForChild("HumanoidRootPart", 20)
+        local humanoid = character:FindFirstChildOfClass("Humanoid")
+            or character:WaitForChild("Humanoid", 20)
+        if root and humanoid and LP.Character == character then
+            -- Many games reposition the character again after CharacterAdded.
+            -- Wait for the character to finish its initial spawn sequence.
+            local startTime = os.clock()
+            while LP.Character == character and not root.Anchored
+                and humanoid.Health > 0 and os.clock() - startTime < 3 do
+                task.wait(0.15)
+            end
+            task.wait(1)
+            for attempt = 1, 8 do
+                if LP.Character ~= character or not root.Parent
+                    or humanoid.Health <= 0 then break end
                 character:PivotTo(destination)
                 root.AssemblyLinearVelocity = Vector3.zero
                 root.AssemblyAngularVelocity = Vector3.zero
+                task.wait(0.3)
+                if (root.Position - destination.Position).Magnitude < 8 then
+                    -- Reapply once more to survive delayed spawn placement.
+                    task.wait(0.6)
+                    if LP.Character == character and root.Parent then
+                        character:PivotTo(destination)
+                        root.AssemblyLinearVelocity = Vector3.zero
+                    end
+                    break
+                end
             end
         end
+        SpawnPoint.pending = nil
         SpawnPoint.restoring = false
+        -- Only begin saving again after restoration, so the initial
+        -- spawn location cannot overwrite the saved checkpoint.
         H.SpawnPointSave()
     end)
 end
 
 SpawnPoint.pending = H.SpawnPointRead()
 task.spawn(function()
-    -- Wait until a fresh server has loaded before restoring.
     if SpawnPoint.pending then
         local character = LP.Character or LP.CharacterAdded:Wait()
         H.SpawnPointRestore(character)
@@ -777,6 +799,7 @@ function H.SpawnPointToggle()
     local settings = H.ReadJSON(SaveFile) or {}
     settings.spawnPointEnabled = SpawnPoint.enabled
     H.WriteJSON(SaveFile, settings)
+    H.Save()
     if SpawnPoint.enabled then H.SpawnPointSave() end
 end
 
@@ -2547,7 +2570,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v92", 11, C.muted
+    Sidebar, "universal hub v93", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -3774,7 +3797,7 @@ Sections.Commands = function()
                     H.StopFly()
                 end
             else
-                -- Invisible V92 flies using the independent visual rig.
+                -- Invisible V93 flies using the independent visual rig.
                 H.StopFly()
             end
 
@@ -5091,7 +5114,7 @@ Sections.Servers = function()
 
     SearchBox.PlaceholderText = "search servers..."
 
-    local spawnCard = H.MakeCard(48, 999998)
+    local spawnCard = H.MakeCard(48, 0)
     local spawnButton = H.Create("TextButton", {
         Size = UDim2.fromScale(1, 1),
         BackgroundTransparency = 1,
@@ -5953,13 +5976,13 @@ _G.KHASTIFY_HUB_CLEANUP = function()
 end
 
 print("====================================")
-print("KHASTIFY'S UNIVERSAL HUB V92")
+print("KHASTIFY'S UNIVERSAL HUB V93")
 print("FRIENDS FILTER / INVISIBLE VISUAL UPDATE")
 print("FAVORITES SYSTEM ADDED")
 print("CHARMS ESP ADDED")
 print("SKELETON ESP ADDED")
 print("THROUGH-WALL ESP ENABLED")
-print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V92")
+print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V93")
 print("V53 MOVEMENT LAYOUT PRESERVED")
 print("CAMERA NAMETAGS SIZE 16")
 print("SPY SYSTEM PRESERVED")
