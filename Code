@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V95.1
+    KHASTIFY'S UNIVERSAL HUB V94
 
     NEW:
     - Favorites category
@@ -672,7 +672,7 @@ function H.Dash()
 end
 
 --==================================================
--- INVISIBLE V95.1 - INDEPENDENT CLIENT-SIDE AVATAR
+-- INVISIBLE V94 - INDEPENDENT CLIENT-SIDE AVATAR
 --==================================================
 
 local OFFSET = 11.5
@@ -2416,25 +2416,6 @@ local WIDTH = 590
 local HEIGHT = 610
 local SIDE = 174
 
--- Soft, rounded drop shadow behind the original-sized window.
--- Each layer has the same corner radius as the window.
-for layer = 5, 1, -1 do
-    local spread = layer * 3
-    local shadow = H.Create("Frame", {
-        Name = "WindowShadow" .. layer,
-        Size = UDim2.fromOffset(WIDTH + spread * 2, HEIGHT + spread * 2),
-        Position = UDim2.new(
-            State.uiX, -WIDTH / 2 - spread,
-            State.uiY, -HEIGHT / 2 - spread + 4
-        ),
-        BackgroundColor3 = Color3.fromRGB(0, 0, 0),
-        BackgroundTransparency = 0.90 + (5 - layer) * 0.013,
-        BorderSizePixel = 0,
-        ZIndex = 0
-    }, GUI)
-    H.Corner(shadow, 17 + spread)
-end
-
 local Window = H.Create("Frame", {
     Name = "Window",
     Size = UDim2.fromOffset(WIDTH, HEIGHT),
@@ -2449,25 +2430,6 @@ local Window = H.Create("Frame", {
 
 H.Corner(Window, 17)
 H.Stroke(Window, C.border)
-
--- Apply 5% transparency to opaque window backgrounds, including UI
--- elements created later. Fully transparent labels remain unchanged.
-local function ApplyWindowTransparency(object)
-    if object:IsA("GuiObject") and object.BackgroundTransparency < 0.05 then
-        object.BackgroundTransparency = 0.05
-    end
-end
-ApplyWindowTransparency(Window)
-for _, object in ipairs(Window:GetDescendants()) do
-    ApplyWindowTransparency(object)
-end
-H.Bind(Window.DescendantAdded, function(object)
-    ApplyWindowTransparency(object)
-    -- Properties are sometimes set immediately after parenting.
-    task.defer(function()
-        if object.Parent then ApplyWindowTransparency(object) end
-    end)
-end)
 
 local Sidebar = H.Create("Frame", {
     Size = UDim2.fromOffset(SIDE, HEIGHT),
@@ -2497,7 +2459,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v95.1", 11, C.muted
+    Sidebar, "universal hub v94", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -3724,7 +3686,7 @@ Sections.Commands = function()
                     H.StopFly()
                 end
             else
-                -- Invisible V95.1 flies using the independent visual rig.
+                -- Invisible V94 flies using the independent visual rig.
                 H.StopFly()
             end
 
@@ -5883,13 +5845,13 @@ _G.KHASTIFY_HUB_CLEANUP = function()
 end
 
 print("====================================")
-print("KHASTIFY'S UNIVERSAL HUB V95.1")
+print("KHASTIFY'S UNIVERSAL HUB V94")
 print("FRIENDS FILTER / INVISIBLE VISUAL UPDATE")
 print("FAVORITES SYSTEM ADDED")
 print("CHARMS ESP ADDED")
 print("SKELETON ESP ADDED")
 print("THROUGH-WALL ESP ENABLED")
-print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V95.1")
+print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V94")
 print("V53 MOVEMENT LAYOUT PRESERVED")
 print("CAMERA NAMETAGS SIZE 16")
 print("SPY SYSTEM PRESERVED")
