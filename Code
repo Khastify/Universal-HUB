@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V116
+    KHASTIFY'S UNIVERSAL HUB V117
 
     NEW:
     - Favorites category
@@ -688,7 +688,7 @@ function H.Dash()
 end
 
 --==================================================
--- INVISIBLE V116 - INDEPENDENT CLIENT-SIDE AVATAR
+-- INVISIBLE V117 - INDEPENDENT CLIENT-SIDE AVATAR
 --==================================================
 
 local OFFSET = 11.5
@@ -2444,44 +2444,47 @@ local Window = H.Create("Frame", {
     ClipsDescendants = true
 }, GUI)
 
--- Soft multi-layer window shadow, rendered behind the draggable window.
--- Each layer tracks the Window's actual position and visibility.
+-- Independent shadow GUI guarantees the shadow renders behind the hub,
+-- regardless of sibling ZIndex sorting or Window.ClipsDescendants.
+local ShadowGUI = H.Create("ScreenGui", {
+    Name = "KhastifyWindowShadow", ResetOnSpawn = false,
+    IgnoreGuiInset = true, DisplayOrder = -1,
+    ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+}, Parent)
 local WindowShadow = {}
-for layer = 5, 1, -1 do
-    local spread = layer * 4 + 2
+for layer = 7, 1, -1 do
+    local spread = layer * 4
     local shadow = H.Create("Frame", {
         Name = "WindowShadow" .. layer,
         Size = UDim2.fromOffset(WIDTH + spread * 2, HEIGHT + spread * 2),
-        Position = UDim2.new(State.uiX, -WIDTH / 2 - spread,
-            State.uiY, -HEIGHT / 2 - spread + 5),
         BackgroundColor3 = Color3.fromRGB(0, 0, 0),
-        BackgroundTransparency = 0.90 + (6 - layer) * 0.013,
+        BackgroundTransparency = 0.78 + layer * 0.025,
         BorderSizePixel = 0,
-        ZIndex = 0,
-        Active = false
-    }, GUI)
+        ZIndex = 1, Active = false
+    }, ShadowGUI)
     H.Corner(shadow, 17 + spread)
     WindowShadow[layer] = shadow
 end
 local function SyncWindowShadow()
+    ShadowGUI.Enabled = GUI.Enabled and Window.Visible
     for layer, shadow in ipairs(WindowShadow) do
-        local spread = layer * 4 + 2
+        local spread = layer * 4
         shadow.Position = UDim2.new(
             Window.Position.X.Scale, Window.Position.X.Offset - spread,
-            Window.Position.Y.Scale, Window.Position.Y.Offset - spread + 5
+            Window.Position.Y.Scale, Window.Position.Y.Offset - spread + 7
         )
-        shadow.Visible = Window.Visible
     end
 end
 H.Bind(Window:GetPropertyChangedSignal("Position"), SyncWindowShadow)
 H.Bind(Window:GetPropertyChangedSignal("Visible"), SyncWindowShadow)
+H.Bind(GUI:GetPropertyChangedSignal("Enabled"), SyncWindowShadow)
 SyncWindowShadow()
 
 H.Corner(Window, 17)
 H.Stroke(Window, C.border)
 
 --==================================================
--- V116: LOW-OVERHEAD TOPOGRAPHIC BACKGROUND
+-- V117: LOW-OVERHEAD TOPOGRAPHIC BACKGROUND
 -- Adapted from the supplied Python height-field / marching-squares
 -- concept. Pooled UI segments; no per-frame Instance allocation.
 --==================================================
@@ -2490,7 +2493,7 @@ Topo.Enabled = true
 Topo.Running = true
 Topo.Phase = 0
 Topo.FPS = 25
-Topo.Spacing = 14
+Topo.Spacing = 10
 Topo.MaxSegments = 1200
 Topo.Levels = {-1.2, -0.8, -0.4, 0, 0.4, 0.8, 1.2}
 Topo.LineColor = C.purple
@@ -2540,10 +2543,10 @@ local function topoDrawSegment(x1, y1, x2, y2, levelIndex, count)
     local length = math.sqrt(dx * dx + dy * dy)
     if length < 0.2 then line.Visible = false return end
     local major = levelIndex % 3 == 1
-    line.Size = UDim2.fromOffset(length + 2, major and 2.0 or 1.4)
+    line.Size = UDim2.fromOffset(length + 1.4, major and 1.65 or 1.15)
     line.Position = UDim2.fromOffset((x1 + x2) / 2, (y1 + y2) / 2)
     line.Rotation = math.deg(math.atan2(dy, dx))
-    line.BackgroundTransparency = major and 0.53 or 0.71
+    line.BackgroundTransparency = major and 0.60 or 0.76
     line.Visible = true
 end
 
@@ -2663,7 +2666,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v116", 11, C.muted
+    Sidebar, "universal hub v117", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -3905,7 +3908,7 @@ Sections.Commands = function()
                     H.StopFly()
                 end
             else
-                -- Invisible V116 flies using the independent visual rig.
+                -- Invisible V117 flies using the independent visual rig.
                 H.StopFly()
             end
 
@@ -5736,49 +5739,46 @@ local LarpRender
 -- as a placeholder, so the layout does not collapse during dragging.
 local LarpDrag = {pending = false, active = false, suppressClickUntil = 0}
 local function LarpDragCleanup()
-    if LarpDrag.ghost then LarpDrag.ghost:Destroy() end
-    if LarpDrag.card and LarpDrag.card.Parent then
-        LarpDrag.card.BackgroundTransparency = 0.08
-        LarpDrag.card.Visible = true
+    local drag = LarpDrag
+    if drag.ghost then drag.ghost:Destroy() end
+    if drag.card and drag.card.Parent then
+        drag.card.Visible = true
+        drag.card.BackgroundTransparency = drag.originalTransparency or 0.08
     end
-    LarpDrag.ghost = nil
-    LarpDrag.card = nil
-    LarpDrag.pending = false
-    LarpDrag.active = false
+    drag.ghost, drag.card, drag.item = nil, nil, nil
+    drag.pending, drag.active = false, false
 end
 local function LarpDragBegin(item, card, input)
     if LarpDrag.pending or LarpDrag.active then return end
-    LarpDrag.pending = true
-    LarpDrag.item = item
-    LarpDrag.card = card
-    LarpDrag.startX = input.Position.X
-    LarpDrag.startY = input.Position.Y
-    LarpDrag.x = input.Position.X
-    LarpDrag.y = input.Position.Y
-    LarpDrag.offsetX = card.AbsolutePosition.X - Window.AbsolutePosition.X
-    LarpDrag.offsetY = card.AbsolutePosition.Y - Window.AbsolutePosition.Y
-end
-
-H.Bind(UIS.InputChanged, function(input)
     local drag = LarpDrag
-    if not drag.pending and not drag.active then return end
-    if input.UserInputType ~= Enum.UserInputType.MouseMovement
-        and input.UserInputType ~= Enum.UserInputType.Touch then return end
-    drag.x, drag.y = input.Position.X, input.Position.Y
+    drag.pending, drag.active = true, false
+    drag.item, drag.card = item, card
+    drag.inputType = input.UserInputType
+    drag.startX, drag.startY = input.Position.X, input.Position.Y
+    drag.x, drag.y = drag.startX, drag.startY
+    drag.offsetX = card.AbsolutePosition.X - Window.AbsolutePosition.X
+    drag.offsetY = card.AbsolutePosition.Y - Window.AbsolutePosition.Y
+    drag.originalTransparency = card.BackgroundTransparency
+    drag.targetIndex = nil
+end
+local function LarpDragUpdate(x, y)
+    local drag = LarpDrag
+    if not drag.pending then return end
+    drag.x, drag.y = x, y
     if not drag.active then
-        if math.abs(drag.y - drag.startY) < 7 then return end
+        if math.abs(y - drag.startY) < 7 then return end
         if not drag.card or not drag.card.Parent then
             LarpDragCleanup()
             return
         end
         drag.active = true
-        drag.suppressClickUntil = os.clock() + 0.65
-        local card = drag.card
-        local ghost = card:Clone()
+        drag.suppressClickUntil = os.clock() + 0.75
+        local ghost = drag.card:Clone()
         ghost.Name = "LarpDragPreview"
         ghost.Parent = Window
         ghost.ZIndex = 40
-        ghost.Size = UDim2.fromOffset(card.AbsoluteSize.X, card.AbsoluteSize.Y)
+        ghost.Size = UDim2.fromOffset(drag.card.AbsoluteSize.X,
+            drag.card.AbsoluteSize.Y)
         ghost.Position = UDim2.fromOffset(drag.offsetX, drag.offsetY)
         ghost.Active = false
         for _, child in ipairs(ghost:GetDescendants()) do
@@ -5788,46 +5788,40 @@ H.Bind(UIS.InputChanged, function(input)
             end
         end
         drag.ghost = ghost
-        -- Retain layout slot; dim original instead of hiding it.
-        card.BackgroundTransparency = 0.75
+        drag.card.BackgroundTransparency = 0.85
         H.Tween(ghost, {BackgroundColor3 = C.selected}, 0.12)
     end
     if drag.ghost and drag.ghost.Parent then
         drag.ghost.Position = UDim2.fromOffset(
-            drag.offsetX + drag.x - drag.startX,
-            drag.offsetY + drag.y - drag.startY)
+            drag.offsetX + x - drag.startX,
+            drag.offsetY + y - drag.startY)
     end
-    local target = 1
-    local bestDistance = math.huge
+    local bestIndex, bestDistance = nil, math.huge
     for index, candidate in ipairs(LarpItems) do
         for _, entry in ipairs(Entries) do
-            if entry.larpItem == candidate and entry.object and entry.object.Parent
-                and entry.object.Visible then
+            if entry.larpItem == candidate and entry.object and
+                entry.object.Parent and entry.object.Visible then
                 local box = entry.object
-                local distance = math.abs(drag.y -
+                local distance = math.abs(y -
                     (box.AbsolutePosition.Y + box.AbsoluteSize.Y / 2))
                 if distance < bestDistance then
-                    bestDistance = distance
-                    target = index
+                    bestDistance, bestIndex = distance, index
                 end
                 break
             end
         end
     end
-    drag.targetIndex = target
-end)
-
-H.Bind(UIS.InputEnded, function(input)
-    if input.UserInputType ~= Enum.UserInputType.MouseButton1
-        and input.UserInputType ~= Enum.UserInputType.Touch then return end
+    drag.targetIndex = bestIndex
+end
+local function LarpDragFinish()
     local drag = LarpDrag
-    if not drag.pending and not drag.active then return end
+    if not drag.pending then return end
     if not drag.active then
         drag.pending = false
         return
     end
     drag.pending = false
-    drag.suppressClickUntil = os.clock() + 0.65
+    drag.suppressClickUntil = os.clock() + 0.75
     local fromIndex
     for index, candidate in ipairs(LarpItems) do
         if candidate == drag.item then fromIndex = index break end
@@ -5837,7 +5831,6 @@ H.Bind(UIS.InputEnded, function(input)
         table.insert(LarpItems, drag.targetIndex, moved)
         LarpSave()
     end
-    -- Reorder slots before animating the floating preview into its destination.
     for index, candidate in ipairs(LarpItems) do
         for _, entry in ipairs(Entries) do
             if entry.larpItem == candidate and entry.object and entry.object.Parent then
@@ -5846,20 +5839,46 @@ H.Bind(UIS.InputEnded, function(input)
             end
         end
     end
-    local ghost = drag.ghost
-    local card = drag.card
+    local ghost, card = drag.ghost, drag.card
     task.defer(function()
         if ghost and ghost.Parent and card and card.Parent then
-            local x = card.AbsolutePosition.X - Window.AbsolutePosition.X
-            local y = card.AbsolutePosition.Y - Window.AbsolutePosition.Y
-            H.Tween(ghost, {Position = UDim2.fromOffset(x, y),
-                BackgroundColor3 = C.card}, 0.22)
+            H.Tween(ghost, {Position = UDim2.fromOffset(
+                card.AbsolutePosition.X - Window.AbsolutePosition.X,
+                card.AbsolutePosition.Y - Window.AbsolutePosition.Y),
+                BackgroundColor3 = C.card}, 0.24)
         end
     end)
-    task.delay(0.24, function()
+    task.delay(0.26, function()
+        if LarpDrag.ghost ~= ghost then return end
         LarpDragCleanup()
         if Alive and Active == "Larp" then LarpRender() end
     end)
+end
+-- Poll mouse position while held: more reliable than InputChanged on a
+-- TextButton, and the release is detected even when outside the card.
+task.spawn(function()
+    while Alive and Window.Parent do
+        task.wait(1 / 60)
+        if LarpDrag.pending and LarpDrag.inputType == Enum.UserInputType.MouseButton1 then
+            if UIS:IsMouseButtonPressed(Enum.UserInputType.MouseButton1) then
+                local pos = UIS:GetMouseLocation()
+                LarpDragUpdate(pos.X, pos.Y)
+            else
+                LarpDragFinish()
+            end
+        end
+    end
+end)
+H.Bind(UIS.InputChanged, function(input)
+    if LarpDrag.pending and LarpDrag.inputType == Enum.UserInputType.Touch
+        and input.UserInputType == Enum.UserInputType.Touch then
+        LarpDragUpdate(input.Position.X, input.Position.Y)
+    end
+end)
+H.Bind(UIS.InputEnded, function(input)
+    if LarpDrag.pending and input.UserInputType == LarpDrag.inputType then
+        LarpDragFinish()
+    end
 end)
 
 LarpRender = function()
@@ -5906,6 +5925,13 @@ LarpRender = function()
                 or input.UserInputType == Enum.UserInputType.Touch then
                 LarpDragBegin(item, card, input)
             end
+        end)
+        H.Bind(headerClick.MouseButton1Down, function(x, y)
+            if LarpDrag.pending then return end
+            LarpDragBegin(item, card, {
+                UserInputType = Enum.UserInputType.MouseButton1,
+                Position = Vector2.new(x, y)
+            })
         end)
 
         local toggle = H.Create("TextButton", {
@@ -5960,7 +5986,7 @@ LarpRender = function()
             Rotation = expanded and 90 or 0
         }, card)
         local function toggleExpanded()
-            if os.clock() < LarpDrag.suppressClickUntil then return end
+            if LarpDrag.active or os.clock() < LarpDrag.suppressClickUntil then return end
             local open = not (LarpExpanded[item.id] == true)
             LarpExpanded[item.id] = open
             H.Tween(arrow, {Rotation = open and 90 or 0})
@@ -7159,18 +7185,19 @@ _G.KHASTIFY_HUB_CLEANUP = function()
     end
 
     GUI:Destroy()
+    ShadowGUI:Destroy()
 
     _G.KHASTIFY_HUB_CLEANUP = nil
 end
 
 print("====================================")
-print("KHASTIFY'S UNIVERSAL HUB V116")
+print("KHASTIFY'S UNIVERSAL HUB V117")
 print("FRIENDS FILTER / INVISIBLE VISUAL UPDATE")
 print("FAVORITES SYSTEM ADDED")
 print("CHARMS ESP ADDED")
 print("SKELETON ESP ADDED")
 print("THROUGH-WALL ESP ENABLED")
-print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V116")
+print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V117")
 print("V53 MOVEMENT LAYOUT PRESERVED")
 print("CAMERA NAMETAGS SIZE 16")
 print("SPY SYSTEM PRESERVED")
