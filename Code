@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V107
+    KHASTIFY'S UNIVERSAL HUB V108
 
     NEW:
     - Favorites category
@@ -688,7 +688,7 @@ function H.Dash()
 end
 
 --==================================================
--- INVISIBLE V107 - INDEPENDENT CLIENT-SIDE AVATAR
+-- INVISIBLE V108 - INDEPENDENT CLIENT-SIDE AVATAR
 --==================================================
 
 local OFFSET = 11.5
@@ -2475,7 +2475,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v107", 11, C.muted
+    Sidebar, "universal hub v108", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -3715,7 +3715,7 @@ Sections.Commands = function()
                     H.StopFly()
                 end
             else
-                -- Invisible V107 flies using the independent visual rig.
+                -- Invisible V108 flies using the independent visual rig.
                 H.StopFly()
             end
 
@@ -5272,8 +5272,10 @@ local function LarpLoadBodyPart(item)
                             overlay.CanQuery = false
                             overlay.Massless = true
                             overlay.CFrame = target.CFrame
-                            overlay.LocalTransparencyModifier = 0
-                            overlay.Transparency = 0
+                            overlay.LocalTransparencyModifier = source.LocalTransparencyModifier
+                            -- Preserve intentional invisible segments of the
+                            -- official body-part mesh (e.g. Korblox feet).
+                            overlay.Transparency = source.Transparency
                             overlay.Parent = character
                             local weld = Instance.new("WeldConstraint")
                             weld.Part0 = target
@@ -5364,8 +5366,9 @@ local function LarpLoadBodyPart(item)
         overlay.Massless = true
         overlay.Size = target.Size
         overlay.CFrame = target.CFrame
-        overlay.Transparency = 0
-        overlay.LocalTransparencyModifier = 0
+        overlay.Transparency = source:IsA("BasePart") and source.Transparency or 0
+        overlay.LocalTransparencyModifier = source:IsA("BasePart")
+            and source.LocalTransparencyModifier or 0
         overlay.Parent = character
         local weld = Instance.new("WeldConstraint")
         weld.Part0 = target
@@ -6824,13 +6827,13 @@ _G.KHASTIFY_HUB_CLEANUP = function()
 end
 
 print("====================================")
-print("KHASTIFY'S UNIVERSAL HUB V107")
+print("KHASTIFY'S UNIVERSAL HUB V108")
 print("FRIENDS FILTER / INVISIBLE VISUAL UPDATE")
 print("FAVORITES SYSTEM ADDED")
 print("CHARMS ESP ADDED")
 print("SKELETON ESP ADDED")
 print("THROUGH-WALL ESP ENABLED")
-print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V107")
+print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V108")
 print("V53 MOVEMENT LAYOUT PRESERVED")
 print("CAMERA NAMETAGS SIZE 16")
 print("SPY SYSTEM PRESERVED")
