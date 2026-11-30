@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V89
+    KHASTIFY'S UNIVERSAL HUB V90
 
     NEW:
     - Favorites category
@@ -672,7 +672,7 @@ function H.Dash()
 end
 
 --==================================================
--- INVISIBLE V89 - INDEPENDENT CLIENT-SIDE AVATAR
+-- INVISIBLE V90 - INDEPENDENT CLIENT-SIDE AVATAR
 --==================================================
 
 local OFFSET = 11.5
@@ -2458,7 +2458,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v89", 11, C.muted
+    Sidebar, "universal hub v90", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -3685,7 +3685,7 @@ Sections.Commands = function()
                     H.StopFly()
                 end
             else
-                -- Invisible V89 flies using the independent visual rig.
+                -- Invisible V90 flies using the independent visual rig.
                 H.StopFly()
             end
 
@@ -3722,28 +3722,37 @@ Sections.Commands = function()
         if on then H.StartAirWalk() else H.StopAirWalk() end
     end)
 
-    H.Action("Void", "Movement", "Launch your real character rapidly into the void", function()
-        -- Void is a self-void action. Always target the actual character,
-        -- not the client-only visual clone used by Invisible.
-        local character = H.Character()
-        local root = character and character:FindFirstChild("HumanoidRootPart")
-        if not root then return end
-
-        -- Release the underground positioning controller while self-voiding.
+    H.Action("Void", "Movement", "Immediately launch your character downward", function()
+        -- Stop movement systems that can cancel a downward launch.
         if InvisibleActive then H.SetInvisible(false) end
-        root = character:FindFirstChild("HumanoidRootPart")
-        if not root then return end
-        root.Anchored = false
+        H.StopFly()
+        H.StopAirWalk()
 
-        local elapsed = 0
+        local character = H.Char()
+        local root = character and character:FindFirstChild("HumanoidRootPart")
+        local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+        if not root then return end
+
+        root.Anchored = false
+        if humanoid then
+            humanoid.PlatformStand = false
+            humanoid:ChangeState(Enum.HumanoidStateType.Freefall)
+        end
+
+        -- Apply immediately in the button callback, not after the next Heartbeat.
+        local downward = Vector3.new(0, -12000, 0)
+        root.AssemblyLinearVelocity = downward
+
+        -- Maintain the launch briefly against gravity controllers and damping.
+        local started = os.clock()
         local connection
-        connection = Run.Heartbeat:Connect(function(dt)
-            if not root.Parent or elapsed >= 2 then
+        connection = Run.Heartbeat:Connect(function()
+            if not root.Parent or os.clock() - started >= 2 then
                 connection:Disconnect()
                 return
             end
-            elapsed += dt
-            root.AssemblyLinearVelocity = Vector3.new(0, -12000, 0)
+            root.Anchored = false
+            root.AssemblyLinearVelocity = downward
         end)
     end)
 
@@ -5806,13 +5815,13 @@ _G.KHASTIFY_HUB_CLEANUP = function()
 end
 
 print("====================================")
-print("KHASTIFY'S UNIVERSAL HUB V89")
+print("KHASTIFY'S UNIVERSAL HUB V90")
 print("FRIENDS FILTER / INVISIBLE VISUAL UPDATE")
 print("FAVORITES SYSTEM ADDED")
 print("CHARMS ESP ADDED")
 print("SKELETON ESP ADDED")
 print("THROUGH-WALL ESP ENABLED")
-print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V89")
+print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V90")
 print("V53 MOVEMENT LAYOUT PRESERVED")
 print("CAMERA NAMETAGS SIZE 16")
 print("SPY SYSTEM PRESERVED")
