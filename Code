@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V129
+    KHASTIFY'S UNIVERSAL HUB V130
 
     NEW:
     - Favorites category
@@ -735,7 +735,7 @@ function H.Dash()
 end
 
 --==================================================
--- INVISIBLE V129 - INDEPENDENT CLIENT-SIDE AVATAR
+-- INVISIBLE V130 - INDEPENDENT CLIENT-SIDE AVATAR
 --==================================================
 
 local OFFSET = 11.5
@@ -2549,7 +2549,7 @@ H.Corner(Window, 17)
 H.Stroke(Window, C.border)
 
 --==================================================
--- V129: LOW-OVERHEAD TOPOGRAPHIC BACKGROUND
+-- V130: LOW-OVERHEAD TOPOGRAPHIC BACKGROUND
 -- Adapted from the supplied Python height-field / marching-squares
 -- concept. Pooled UI segments; no per-frame Instance allocation.
 --==================================================
@@ -2797,7 +2797,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v129", 11, C.muted
+    Sidebar, "universal hub v130", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -4039,7 +4039,7 @@ Sections.Commands = function()
                     H.StopFly()
                 end
             else
-                -- Invisible V129 flies using the independent visual rig.
+                -- Invisible V130 flies using the independent visual rig.
                 H.StopFly()
             end
 
@@ -4275,7 +4275,7 @@ function H.ClearProfileHighlight()
 end
 
 --==================================================
--- V129 GTA-STYLE LONG-DISTANCE TELEPORT TRANSITION
+-- V130 GTA-STYLE LONG-DISTANCE TELEPORT TRANSITION
 --==================================================
 -- Visual homage to the supplied character-switch reference. The reference
 -- video's original soundtrack cannot be embedded in a Luau source file.
@@ -7427,23 +7427,24 @@ task.defer(function()
 end)
 
 --==================================================
--- V129 CUSTOM CHAT BUBBLE APPEARANCE
+-- V130 CUSTOM CHAT BUBBLE APPEARANCE
 --==================================================
 -- BubbleChatConfiguration controls the native text bubble shape.
 -- Roblox may restrict the built-in voice microphone; the badge below
 -- does not claim to remove system-owned CoreGui voice indicators.
-local TextChatService = game:GetService("TextChatService")
-local BubbleConfig = TextChatService:FindFirstChildOfClass("BubbleChatConfiguration")
-local OldBubbleAppearance = {}
-if BubbleConfig then
+-- Store chat state on the existing H namespace to avoid allocating
+-- additional top-level Luau registers (the 200-register compiler limit).
+H.BubbleConfig = game:GetService("TextChatService"):FindFirstChildOfClass("BubbleChatConfiguration")
+H.OldBubbleAppearance = {}
+if H.BubbleConfig then
     for _, property in ipairs({"BackgroundColor3", "TextColor3", "CornerRadius", "BackgroundTransparency"}) do
-        pcall(function() OldBubbleAppearance[property] = BubbleConfig[property] end)
+        pcall(function() H.OldBubbleAppearance[property] = H.BubbleConfig[property] end)
     end
     pcall(function()
-        BubbleConfig.BackgroundColor3 = C.bg
-        BubbleConfig.BackgroundTransparency = 0.08
-        BubbleConfig.TextColor3 = C.purple
-        BubbleConfig.CornerRadius = UDim.new(0, 999)
+        H.BubbleConfig.BackgroundColor3 = C.bg
+        H.BubbleConfig.BackgroundTransparency = 0.08
+        H.BubbleConfig.TextColor3 = C.purple
+        H.BubbleConfig.CornerRadius = UDim.new(0, 999)
     end)
 end
 
@@ -7454,8 +7455,8 @@ end
 --==================================================
 
 _G.KHASTIFY_HUB_CLEANUP = function()
-    for property, value in pairs(OldBubbleAppearance) do
-        if BubbleConfig then pcall(function() BubbleConfig[property] = value end) end
+    for property, value in pairs(H.OldBubbleAppearance) do
+        if H.BubbleConfig then pcall(function() H.BubbleConfig[property] = value end) end
     end
     Topo.Running = false
     GTACleanupVisuals()
@@ -7512,13 +7513,13 @@ _G.KHASTIFY_HUB_CLEANUP = function()
 end
 
 print("====================================")
-print("KHASTIFY'S UNIVERSAL HUB V129")
+print("KHASTIFY'S UNIVERSAL HUB V130")
 print("FRIENDS FILTER / INVISIBLE VISUAL UPDATE")
 print("FAVORITES SYSTEM ADDED")
 print("CHARMS ESP ADDED")
 print("SKELETON ESP ADDED")
 print("THROUGH-WALL ESP ENABLED")
-print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V129")
+print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V130")
 print("V53 MOVEMENT LAYOUT PRESERVED")
 print("CAMERA NAMETAGS SIZE 16")
 print("SPY SYSTEM PRESERVED")
