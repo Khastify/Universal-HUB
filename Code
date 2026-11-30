@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V136
+    KHASTIFY'S UNIVERSAL HUB V137
 
     NEW:
     - Favorites category
@@ -6712,22 +6712,19 @@ end
 -- The actual mesh, attachment weld, and saved offsets are unchanged.
 function H.LarpRestoreFast(expectedCharacter)
     if not Alive then return end
+    local character = expectedCharacter or LarpCharacter()
+    if not character or LarpCharacter() ~= character then return end
     for _, item in ipairs(LarpItems) do
-        if item.enabled then
+        if item.enabled and item._restoreCharacter ~= character then
+            item._restoreCharacter = character
             task.spawn(function()
-                if not Alive or not item.enabled then return end
-                local character = LarpCharacter()
-                if expectedCharacter and character ~= expectedCharacter then return end
-                if not character then return end
                 local humanoid = character:FindFirstChildOfClass("Humanoid")
                     or character:WaitForChild("Humanoid", 10)
-                if not humanoid or not Alive or not item.enabled then return end
-                if expectedCharacter and LarpCharacter() ~= expectedCharacter then return end
+                if not humanoid or not Alive or not item.enabled
+                    or LarpCharacter() ~= character then return end
                 local ok, success, err = pcall(LarpLoadAccessory, item)
-                if not ok then
-                    warn("[KHASTIFY Larp] Restore:", tostring(success))
-                elseif not success then
-                    warn("[KHASTIFY Larp] Restore:", tostring(err))
+                if not ok or not success then
+                    warn("[KHASTIFY Larp] Restore:", tostring(ok and err or success))
                 end
             end)
         end
@@ -7579,6 +7576,51 @@ H.Bind(LP.CharacterAdded, function(c)
         end
     end
 
+    -- V137: begin LARP restoration immediately, without waiting for the
+    -- unrelated respawn movement/camera cleanup below.
+    if Alive and LP.Character == c then
+        H.LarpRestoreFast(c)
+    end
+
+    -- V137: Roblox may replace body meshes/accessories while applying the
+    -- avatar description. Reapply after appearance completion as well.
+    task.spawn(function()
+        if not Alive or LP.Character ~= c then return end
+        local appearanceReady = false
+        local appearanceConnection
+        appearanceConnection = LP.CharacterAppearanceLoaded:Connect(function(loaded)
+            if loaded == c then
+                appearanceReady = true
+            end
+        end)
+        if LP:HasAppearanceLoaded() then appearanceReady = true end
+        local deadline = os.clock() + 12
+        while Alive and LP.Character == c and not appearanceReady
+            and os.clock() < deadline do
+            task.wait(0.1)
+            if LP:HasAppearanceLoaded() then appearanceReady = true end
+        end
+        appearanceConnection:Disconnect()
+        if Alive and LP.Character == c then
+            -- Body overlays must be recreated if the appearance pipeline
+            -- replaced the original limb mesh/part during spawning.
+            for _, item in ipairs(LarpItems) do
+                if item.enabled and LarpBodyPartTypes[item.assetTypeId] then
+                    item._bodyCharacter = nil
+                    item._bodyChanges = nil
+                end
+            end
+            -- A fresh pass only for body overlays, which avatar appearance
+            -- loading can replace. Accessories already attached are reused.
+            for _, item in ipairs(LarpItems) do
+                if item.enabled and LarpBodyPartTypes[item.assetTypeId] then
+                    item._restoreCharacter = nil
+                end
+            end
+            H.LarpRestoreFast(c)
+        end
+    end)
+
     task.wait(0.3)
 
     -- Return once, after the new character has spawned and its root exists.
@@ -7599,10 +7641,6 @@ H.Bind(LP.CharacterAdded, function(c)
 
     if State.fly then
         H.StartFly()
-    end
-    -- Reattach saved local Larp accessories on the new character.
-    if Alive and LP.Character == c then
-        H.LarpRestoreFast(c)
     end
 end)
 
@@ -7729,13 +7767,13 @@ _G.KHASTIFY_HUB_CLEANUP = function()
 end
 
 print("====================================")
-print("KHASTIFY'S UNIVERSAL HUB V136")
+print("KHASTIFY'S UNIVERSAL HUB V137")
 print("FRIENDS FILTER / INVISIBLE VISUAL UPDATE")
 print("FAVORITES SYSTEM ADDED")
 print("CHARMS ESP ADDED")
 print("SKELETON ESP ADDED")
 print("THROUGH-WALL ESP ENABLED")
-print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V136")
+print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V137")
 print("V53 MOVEMENT LAYOUT PRESERVED")
 print("CAMERA NAMETAGS SIZE 16")
 print("SPY SYSTEM PRESERVED")
