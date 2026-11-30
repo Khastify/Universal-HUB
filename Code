@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V96
+    KHASTIFY'S UNIVERSAL HUB V97
 
     NEW:
     - Favorites category
@@ -262,7 +262,7 @@ function H.DrawLarp(parent, color)
     }, parent)
     H.Corner(inner, 34)
     local dollar = H.Create("TextLabel", {
-        Position = UDim2.fromOffset(26, 25),
+        Position = UDim2.fromOffset(22, 25),
         Size = UDim2.fromOffset(68, 70),
         BackgroundTransparency = 1,
         Text = "$",
@@ -704,7 +704,7 @@ function H.Dash()
 end
 
 --==================================================
--- INVISIBLE V96 - INDEPENDENT CLIENT-SIDE AVATAR
+-- INVISIBLE V97 - INDEPENDENT CLIENT-SIDE AVATAR
 --==================================================
 
 local OFFSET = 11.5
@@ -2491,7 +2491,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v96", 11, C.muted
+    Sidebar, "universal hub v97", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -3719,7 +3719,7 @@ Sections.Commands = function()
                     H.StopFly()
                 end
             else
-                -- Invisible V96 flies using the independent visual rig.
+                -- Invisible V97 flies using the independent visual rig.
                 H.StopFly()
             end
 
@@ -5036,6 +5036,52 @@ local LarpItems = {}
 local LarpBusy = {}
 local LarpControls
 local LarpModal
+local LarpFile = "KHASTIFY_Larp_Accessories.json"
+local LarpDescriptionBase
+local LarpDescriptionCharacter
+
+local LarpAccessoryTypes = {
+    [8] = Enum.AccessoryType.Hat, [41] = Enum.AccessoryType.Hair,
+    [42] = Enum.AccessoryType.Face, [43] = Enum.AccessoryType.Neck,
+    [44] = Enum.AccessoryType.Shoulder, [45] = Enum.AccessoryType.Front,
+    [46] = Enum.AccessoryType.Back, [47] = Enum.AccessoryType.Waist,
+    [57] = Enum.AccessoryType.Hair, [58] = Enum.AccessoryType.Hat,
+    [64] = Enum.AccessoryType.TShirt, [65] = Enum.AccessoryType.Shirt,
+    [66] = Enum.AccessoryType.Pants, [67] = Enum.AccessoryType.Jacket,
+    [68] = Enum.AccessoryType.Sweater, [69] = Enum.AccessoryType.Shorts,
+    [70] = Enum.AccessoryType.LeftShoe, [71] = Enum.AccessoryType.RightShoe,
+    [72] = Enum.AccessoryType.DressSkirt,
+    [73] = Enum.AccessoryType.Eyebrow, [74] = Enum.AccessoryType.Eyelash
+}
+
+local function LarpSave()
+    local records = {}
+    for _, item in ipairs(LarpItems) do
+        records[#records + 1] = {
+            id = item.id, name = item.name, creator = item.creator,
+            assetTypeId = item.assetTypeId, enabled = item.enabled
+        }
+    end
+    return H.WriteJSON(LarpFile, {items = records})
+end
+
+do
+    local saved = H.ReadJSON(LarpFile)
+    if saved and type(saved.items) == "table" then
+        for _, entry in ipairs(saved.items) do
+            if type(entry) == "table" and tonumber(entry.id)
+                and type(entry.name) == "string"
+                and #LarpItems < 200 then
+                LarpItems[#LarpItems + 1] = {
+                    id = tonumber(entry.id), name = entry.name,
+                    creator = tostring(entry.creator or "Unknown"),
+                    assetTypeId = tonumber(entry.assetTypeId) or 8,
+                    enabled = entry.enabled == true
+                }
+            end
+        end
+    end
+end
 
 local function LarpCharacter()
     if InvisibleActive and VisualAvatar and VisualAvatar.Parent then
@@ -5044,55 +5090,62 @@ local function LarpCharacter()
     return LP.Character
 end
 
-local function LarpRemove(item)
-    if item.instance then
-        pcall(function() item.instance:Destroy() end)
-        item.instance = nil
-    end
-    item.enabled = false
-end
-
-local function LarpApply(item)
-    LarpRemove(item)
+local function LarpRefreshAppearance()
     local character = LarpCharacter()
     local humanoid = character and character:FindFirstChildOfClass("Humanoid")
     if not humanoid then return false, "Character not ready" end
 
-    -- LoadAsset is not granted in every experience/executor. If it is
-    -- unavailable, fail visibly rather than claiming the accessory loaded.
-    local ok, container = pcall(function()
-        return InsertService:LoadAsset(item.id)
-    end)
-    if not ok or not container then
-        ok, container = pcall(function()
-            local assets = game:GetObjects("rbxassetid://" .. item.id)
-            local model = Instance.new("Model")
-            for _, asset in ipairs(assets) do asset.Parent = model end
-            return model
+    if LarpDescriptionCharacter ~= character then
+        LarpDescriptionCharacter = character
+        local ok, base = pcall(function()
+            return humanoid:GetAppliedDescription()
         end)
+        if not ok or not base then return false, "Unable to read avatar appearance" end
+        LarpDescriptionBase = base
     end
-    if not ok or not container then
-        return false, "Accessory asset unavailable in this game"
+
+    local description = LarpDescriptionBase:Clone()
+    local existing = description:GetAccessories(true)
+    local present = {}
+    for _, accessory in ipairs(existing) do
+        present[accessory.AssetId] = true
     end
-    local accessory = container:FindFirstChildWhichIsA("Accessory", true)
-    if not accessory then
-        container:Destroy()
-        return false, "Asset is not a wearable accessory"
+    for _, item in ipairs(LarpItems) do
+        if item.enabled and not present[item.id] then
+            local kind = LarpAccessoryTypes[item.assetTypeId]
+            if kind then
+                existing[#existing + 1] = {
+                    AssetId = item.id,
+                    AccessoryType = kind,
+                    IsLayered = item.assetTypeId >= 64,
+                    Order = #existing + 1
+                }
+                present[item.id] = true
+            end
+        end
     end
-    accessory.Parent = nil
-    container:Destroy()
-    local attached, err = pcall(function()
-        humanoid:AddAccessory(accessory)
+    local ok, err = pcall(function()
+        description:SetAccessories(existing, true)
+        humanoid:ApplyDescription(description)
     end)
-    if not attached then
-        accessory:Destroy()
-        return false, tostring(err)
-    end
-    -- The accessory is attached only to the local rig; no remote
-    -- appearance changes are requested.
-    item.instance = accessory
-    item.enabled = true
+    description:Destroy()
+    if not ok then return false, tostring(err) end
     return true
+end
+
+local function LarpRemove(item)
+    item.enabled = false
+    local ok, err = LarpRefreshAppearance()
+    LarpSave()
+    return ok, err
+end
+
+local function LarpApply(item)
+    item.enabled = true
+    local ok, err = LarpRefreshAppearance()
+    if not ok then item.enabled = false end
+    LarpSave()
+    return ok, err
 end
 
 local function LarpStatus(message)
@@ -5259,8 +5312,10 @@ local function LarpPrompt()
                 id = id,
                 name = info.Name,
                 creator = (info.Creator and info.Creator.Name) or "Unknown",
+                assetTypeId = info.AssetTypeId,
                 enabled = false
             })
+            LarpSave()
             LarpCloseModal()
             LarpRender()
         end)
@@ -5274,13 +5329,15 @@ local function LarpBuildControls()
     local bar = H.Create("Frame", {
         Position = UDim2.fromOffset(17, 132),
         Size = UDim2.new(1, -34, 0, 35),
-        BackgroundTransparency = 1,
+        BackgroundColor3 = C.card,
         BorderSizePixel = 0
     }, Main)
+    H.Corner(bar, 9)
+    H.Stroke(bar, C.border)
     local plus = H.Create("TextButton", {
         Size = UDim2.fromOffset(38, 31),
         Position = UDim2.fromOffset(0, 2),
-        BackgroundColor3 = C.card,
+        BackgroundColor3 = C.hover,
         Text = "+", TextColor3 = C.purple,
         Font = Enum.Font.GothamBold, TextSize = 26,
         BorderSizePixel = 0
@@ -5291,7 +5348,7 @@ local function LarpBuildControls()
         AnchorPoint = Vector2.new(1, 0),
         Position = UDim2.new(1, 0, 0, 2),
         Size = UDim2.fromOffset(38, 31),
-        BackgroundColor3 = C.card,
+        BackgroundColor3 = C.hover,
         Text = "−", TextColor3 = C.purple,
         Font = Enum.Font.GothamBold, TextSize = 26,
         BorderSizePixel = 0
@@ -5311,10 +5368,25 @@ local function LarpBuildControls()
         end
         local item = table.remove(LarpItems)
         LarpRemove(item)
+        LarpSave()
         LarpStatus("Removed " .. item.name)
         LarpRender()
     end)
 end
+
+task.defer(function()
+    if not Alive then return end
+    if not LP.Character then LP.CharacterAdded:Wait() end
+    task.wait(2)
+    if not Alive then return end
+    for _, item in ipairs(LarpItems) do
+        if item.enabled then
+            local ok, err = LarpRefreshAppearance()
+            if not ok then warn("[KHASTIFY Larp] Restore:", err) end
+            break
+        end
+    end
+end)
 
 Sections.Larp = function()
     Categories.Visible = false
@@ -6183,13 +6255,13 @@ _G.KHASTIFY_HUB_CLEANUP = function()
 end
 
 print("====================================")
-print("KHASTIFY'S UNIVERSAL HUB V96")
+print("KHASTIFY'S UNIVERSAL HUB V97")
 print("FRIENDS FILTER / INVISIBLE VISUAL UPDATE")
 print("FAVORITES SYSTEM ADDED")
 print("CHARMS ESP ADDED")
 print("SKELETON ESP ADDED")
 print("THROUGH-WALL ESP ENABLED")
-print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V96")
+print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V97")
 print("V53 MOVEMENT LAYOUT PRESERVED")
 print("CAMERA NAMETAGS SIZE 16")
 print("SPY SYSTEM PRESERVED")
