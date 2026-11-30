@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V113
+    KHASTIFY'S UNIVERSAL HUB V114
 
     NEW:
     - Favorites category
@@ -688,7 +688,7 @@ function H.Dash()
 end
 
 --==================================================
--- INVISIBLE V113 - INDEPENDENT CLIENT-SIDE AVATAR
+-- INVISIBLE V114 - INDEPENDENT CLIENT-SIDE AVATAR
 --==================================================
 
 local OFFSET = 11.5
@@ -2448,7 +2448,7 @@ H.Corner(Window, 17)
 H.Stroke(Window, C.border)
 
 --==================================================
--- V113: LOW-OVERHEAD TOPOGRAPHIC BACKGROUND
+-- V114: LOW-OVERHEAD TOPOGRAPHIC BACKGROUND
 -- Adapted from the supplied Python height-field / marching-squares
 -- concept. Pooled UI segments; no per-frame Instance allocation.
 --==================================================
@@ -2456,7 +2456,7 @@ local Topo = {}
 Topo.Enabled = true
 Topo.Running = true
 Topo.Phase = 0
-Topo.FPS = 10
+Topo.FPS = 20
 Topo.Spacing = 18
 Topo.MaxSegments = 720
 Topo.Levels = {-1.2, -0.8, -0.4, 0, 0.4, 0.8, 1.2}
@@ -2629,7 +2629,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v113", 11, C.muted
+    Sidebar, "universal hub v114", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -3871,7 +3871,7 @@ Sections.Commands = function()
                     H.StopFly()
                 end
             else
-                -- Invisible V113 flies using the independent visual rig.
+                -- Invisible V114 flies using the independent visual rig.
                 H.StopFly()
             end
 
@@ -5733,6 +5733,85 @@ local function LarpRender()
         idLabel.Position = UDim2.fromOffset(78, 52)
         idLabel.Size = UDim2.new(1, -168, 0, 16)
 
+        -- Drag the grip to reorder Larp cards. The grip is separate
+        -- from the expand/collapse header and ON/OFF button.
+        local grip = H.Create("TextButton", {
+            Name = "ReorderGrip",
+            Position = UDim2.new(1, -151, 0, 24),
+            Size = UDim2.fromOffset(25, 30),
+            BackgroundTransparency = 1,
+            BorderSizePixel = 0,
+            Text = "≡",
+            TextColor3 = C.purple,
+            Font = Enum.Font.GothamBold,
+            TextSize = 22,
+            AutoButtonColor = false,
+            ZIndex = 6
+        }, card)
+        local dragging = false
+        local dragStartY = 0
+        local dragMoved = false
+        local targetIndex = nil
+        local function updateDrag(pointerY)
+            if not dragging or not card.Parent then return end
+            if math.abs(pointerY - dragStartY) > 5 then dragMoved = true end
+            if not dragMoved then return end
+            local destination = nil
+            local nearest = math.huge
+            for index, candidate in ipairs(LarpItems) do
+                for _, entry in ipairs(Entries) do
+                    if entry.larpItem == candidate and entry.object
+                        and entry.object.Parent and entry.object.Visible then
+                        local box = entry.object
+                        local centerY = box.AbsolutePosition.Y + box.AbsoluteSize.Y / 2
+                        local distance = math.abs(pointerY - centerY)
+                        if distance < nearest then
+                            nearest = distance
+                            destination = index
+                        end
+                        break
+                    end
+                end
+            end
+            targetIndex = destination
+            grip.TextColor3 = Color3.fromRGB(255, 255, 255)
+        end
+        H.Bind(grip.InputBegan, function(input)
+            if input.UserInputType == Enum.UserInputType.MouseButton1
+                or input.UserInputType == Enum.UserInputType.Touch then
+                dragging = true
+                dragMoved = false
+                targetIndex = nil
+                dragStartY = input.Position.Y
+            end
+        end)
+        H.Bind(UIS.InputChanged, function(input)
+            if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement
+                or input.UserInputType == Enum.UserInputType.Touch) then
+                updateDrag(input.Position.Y)
+            end
+        end)
+        H.Bind(UIS.InputEnded, function(input)
+            if not dragging then return end
+            if input.UserInputType ~= Enum.UserInputType.MouseButton1
+                and input.UserInputType ~= Enum.UserInputType.Touch then return end
+            dragging = false
+            if not dragMoved or not targetIndex then
+                grip.TextColor3 = C.purple
+                return
+            end
+            local fromIndex
+            for index, candidate in ipairs(LarpItems) do
+                if candidate == item then fromIndex = index break end
+            end
+            if fromIndex and fromIndex ~= targetIndex then
+                table.remove(LarpItems, fromIndex)
+                table.insert(LarpItems, targetIndex, item)
+                LarpSave()
+            end
+            LarpRender()
+        end)
+
         local toggle = H.Create("TextButton", {
             Position = UDim2.new(1, -120, 0, 24),
             Size = UDim2.fromOffset(76, 30),
@@ -5934,6 +6013,7 @@ local function LarpRender()
             makeSlider(234, "Scale", "size", "uniform", 0.8, 1.2, 1)
         end
         H.AddEntry(card, item.name .. " " .. item.creator .. " " .. item.id, "All")
+        Entries[#Entries].larpItem = item
     end
     H.Filter()
 end
@@ -6987,13 +7067,13 @@ _G.KHASTIFY_HUB_CLEANUP = function()
 end
 
 print("====================================")
-print("KHASTIFY'S UNIVERSAL HUB V113")
+print("KHASTIFY'S UNIVERSAL HUB V114")
 print("FRIENDS FILTER / INVISIBLE VISUAL UPDATE")
 print("FAVORITES SYSTEM ADDED")
 print("CHARMS ESP ADDED")
 print("SKELETON ESP ADDED")
 print("THROUGH-WALL ESP ENABLED")
-print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V113")
+print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V114")
 print("V53 MOVEMENT LAYOUT PRESERVED")
 print("CAMERA NAMETAGS SIZE 16")
 print("SPY SYSTEM PRESERVED")
