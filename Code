@@ -2812,7 +2812,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v143", 11, C.muted
+    Sidebar, "universal hub v144", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
