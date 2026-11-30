@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V117
+    KHASTIFY'S UNIVERSAL HUB V118
 
     NEW:
     - Favorites category
@@ -688,7 +688,7 @@ function H.Dash()
 end
 
 --==================================================
--- INVISIBLE V117 - INDEPENDENT CLIENT-SIDE AVATAR
+-- INVISIBLE V118 - INDEPENDENT CLIENT-SIDE AVATAR
 --==================================================
 
 local OFFSET = 11.5
@@ -2484,7 +2484,7 @@ H.Corner(Window, 17)
 H.Stroke(Window, C.border)
 
 --==================================================
--- V117: LOW-OVERHEAD TOPOGRAPHIC BACKGROUND
+-- V118: LOW-OVERHEAD TOPOGRAPHIC BACKGROUND
 -- Adapted from the supplied Python height-field / marching-squares
 -- concept. Pooled UI segments; no per-frame Instance allocation.
 --==================================================
@@ -2492,9 +2492,9 @@ local Topo = {}
 Topo.Enabled = true
 Topo.Running = true
 Topo.Phase = 0
-Topo.FPS = 25
+Topo.FPS = 50
 Topo.Spacing = 10
-Topo.MaxSegments = 1200
+Topo.MaxSegments = 1500
 Topo.Levels = {-1.2, -0.8, -0.4, 0, 0.4, 0.8, 1.2}
 Topo.LineColor = C.purple
 Topo.Layer = H.Create("Frame", {
@@ -2525,25 +2525,26 @@ local function topoPoint(ax, ay, bx, by, va, vb, level)
     return ax + (bx - ax) * f, ay + (by - ay) * f
 end
 
-local function topoDrawSegment(x1, y1, x2, y2, levelIndex, count)
-    if count > Topo.MaxSegments then return end
-    local line = Topo.Pool[count]
+local function topoDrawSegment(x1, y1, x2, y2, levelIndex, count, context)
+    context = context or Topo
+    if count > context.MaxSegments then return end
+    local line = context.Pool[count]
     if not line then
         line = H.Create("Frame", {
             Name = "TopoContour",
             AnchorPoint = Vector2.new(0.5, 0.5),
             BorderSizePixel = 0,
             BackgroundColor3 = Topo.LineColor,
-            ZIndex = 1
-        }, Topo.Layer)
+            ZIndex = context.Layer.ZIndex
+        }, context.Layer)
         H.Corner(line, UDim.new(1, 0))
-        Topo.Pool[count] = line
+        context.Pool[count] = line
     end
     local dx, dy = x2 - x1, y2 - y1
     local length = math.sqrt(dx * dx + dy * dy)
     if length < 0.2 then line.Visible = false return end
     local major = levelIndex % 3 == 1
-    line.Size = UDim2.fromOffset(length + 1.4, major and 1.65 or 1.15)
+    line.Size = UDim2.fromOffset(length + 1.7, major and 2.1 or 1.55)
     line.Position = UDim2.fromOffset((x1 + x2) / 2, (y1 + y2) / 2)
     line.Rotation = math.deg(math.atan2(dy, dx))
     line.BackgroundTransparency = major and 0.60 or 0.76
@@ -2551,11 +2552,12 @@ local function topoDrawSegment(x1, y1, x2, y2, levelIndex, count)
 end
 
 local TopoEdges = {{1,2},{2,3},{3,4},{4,1}}
-local function topoRender()
-    if not Topo.Enabled or not Topo.Layer.Parent then return end
-    local width, height = Window.AbsoluteSize.X, Window.AbsoluteSize.Y
+local function topoRender(context)
+    context = context or Topo
+    if not Topo.Enabled or not context.Layer.Parent then return end
+    local width, height = context.Layer.AbsoluteSize.X, context.Layer.AbsoluteSize.Y
     if width < 30 or height < 30 then return end
-    local spacing = Topo.Spacing
+    local spacing = context.Spacing
     local cols = math.ceil(width / spacing)
     local rows = math.ceil(height / spacing)
     local field = {}
@@ -2581,7 +2583,7 @@ local function topoRender()
             }
             local lo = math.min(unpack(values))
             local hi = math.max(unpack(values))
-            for levelIndex, level in ipairs(Topo.Levels) do
+            for levelIndex, level in ipairs(context.Levels) do
                 if level >= lo and level <= hi then
                     local intersections = {}
                     for _, edge in ipairs(edges) do
@@ -2598,24 +2600,45 @@ local function topoRender()
                     if #intersections == 2 then
                         used = used + 1
                         topoDrawSegment(intersections[1][1],intersections[1][2],
-                            intersections[2][1],intersections[2][2],levelIndex,used)
+                            intersections[2][1],intersections[2][2],levelIndex,used,context)
                     elseif #intersections == 4 then
                         for k = 1, 3, 2 do
                             used = used + 1
                             topoDrawSegment(intersections[k][1],intersections[k][2],
-                                intersections[k+1][1],intersections[k+1][2],levelIndex,used)
+                                intersections[k+1][1],intersections[k+1][2],levelIndex,used,context)
                         end
                     end
                 end
-                if used >= Topo.MaxSegments then break end
+                if used >= context.MaxSegments then break end
             end
-            if used >= Topo.MaxSegments then break end
+            if used >= context.MaxSegments then break end
         end
-        if used >= Topo.MaxSegments then break end
+        if used >= context.MaxSegments then break end
     end
-    for index = math.min(used, Topo.MaxSegments) + 1, #Topo.Pool do
-        Topo.Pool[index].Visible = false
+    for index = math.min(used, context.MaxSegments) + 1, #context.Pool do
+        context.Pool[index].Visible = false
     end
+end
+
+local PopupTopoContexts = {}
+local function AddPopupTopography(panel, maxSegments)
+    local context = {
+        Spacing = Topo.Spacing,
+        MaxSegments = maxSegments or 400,
+        Levels = Topo.Levels,
+        Pool = {}
+    }
+    context.Layer = H.Create("Frame", {
+        Name = "PopupTopographicBackground",
+        Size = UDim2.fromScale(1, 1),
+        BackgroundTransparency = 1,
+        BorderSizePixel = 0,
+        ClipsDescendants = true,
+        ZIndex = panel.ZIndex,
+        Active = false
+    }, panel)
+    PopupTopoContexts[#PopupTopoContexts + 1] = context
+    return context
 end
 
 task.spawn(function()
@@ -2626,6 +2649,14 @@ task.spawn(function()
             local now = os.clock()
             Topo.Phase = Topo.Phase + math.min(now - last, 0.2) * 0.12
             topoRender()
+            for i = #PopupTopoContexts, 1, -1 do
+                local context = PopupTopoContexts[i]
+                if context.Layer.Parent then
+                    topoRender(context)
+                else
+                    table.remove(PopupTopoContexts, i)
+                end
+            end
             last = now
         else
             last = os.clock()
@@ -2666,7 +2697,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v117", 11, C.muted
+    Sidebar, "universal hub v118", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -3908,7 +3939,7 @@ Sections.Commands = function()
                     H.StopFly()
                 end
             else
-                -- Invisible V117 flies using the independent visual rig.
+                -- Invisible V118 flies using the independent visual rig.
                 H.StopFly()
             end
 
@@ -4155,15 +4186,17 @@ function H.OpenPlayerProfile(player)
     }, GUI)
     ProfileWindow = panel
     H.Corner(panel, 17); H.Stroke(panel, C.border, 1)
-    local header = H.Create("Frame", {Size = UDim2.new(1, 0, 0, 43), BackgroundColor3 = C.side, BorderSizePixel = 0, Active = true}, panel)
+    AddPopupTopography(panel, 520)
+    local header = H.Create("Frame", {Size = UDim2.new(1, 0, 0, 43), BackgroundTransparency = 1, BorderSizePixel = 0, Active = true, ZIndex = 3}, panel)
     -- Round the top of the header to match the outer window, but keep its bottom edge square.
     H.Corner(header, 17)
     H.Create("Frame", {
         Position = UDim2.fromOffset(0, 17),
         Size = UDim2.new(1, 0, 0, 26),
-        BackgroundColor3 = C.side,
+        BackgroundTransparency = 1,
         BorderSizePixel = 0
     }, header)
+    -- Profile controls remain above the contour layer.
     local heading = H.Label(header, "PLAYER PROFILE", 13, C.text, true)
     heading.Position = UDim2.fromOffset(15, 0); heading.Size = UDim2.new(1, -65, 1, 0)
     local close = H.Create("TextButton", {Position = UDim2.new(1,-36,0,7), Size = UDim2.fromOffset(28,28), BackgroundTransparency = 1, Text = "×", TextColor3 = C.muted, TextSize = 24}, header)
@@ -6165,6 +6198,7 @@ local function LarpPrompt()
     }, overlay)
     H.Corner(panel, 12)
     H.Stroke(panel, C.border)
+    AddPopupTopography(panel, 300)
     local heading = H.Label(panel, "Add accessory ID", 15, C.text, true)
     heading.Position = UDim2.fromOffset(15, 12)
     heading.Size = UDim2.new(1, -30, 0, 25)
@@ -7191,13 +7225,13 @@ _G.KHASTIFY_HUB_CLEANUP = function()
 end
 
 print("====================================")
-print("KHASTIFY'S UNIVERSAL HUB V117")
+print("KHASTIFY'S UNIVERSAL HUB V118")
 print("FRIENDS FILTER / INVISIBLE VISUAL UPDATE")
 print("FAVORITES SYSTEM ADDED")
 print("CHARMS ESP ADDED")
 print("SKELETON ESP ADDED")
 print("THROUGH-WALL ESP ENABLED")
-print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V117")
+print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V118")
 print("V53 MOVEMENT LAYOUT PRESERVED")
 print("CAMERA NAMETAGS SIZE 16")
 print("SPY SYSTEM PRESERVED")
