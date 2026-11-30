@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V74
+    KHASTIFY'S UNIVERSAL HUB V75
 
     NEW:
     - Favorites category
@@ -1389,6 +1389,8 @@ local NametagSystem = {
     startDistance = 100, -- Fade starts at the normal display cutoff.
     originalNameSettings = {},
     textSize = 20,
+    minTextSize = 11,
+    scaleEndDistance = 100,
     tags = {},
     originalDisplays = {},
     characterConnections = {},
@@ -1553,6 +1555,11 @@ function H.UpdateNametags()
                 (NametagSystem.maxDistance - NametagSystem.startDistance),
                 0, 1
             )
+            -- Perspective-style size: full 20px up close, smoothly shrinking
+            -- to 11px at 100 studs; the existing 100-140 fade is unchanged.
+            local shrink = math.clamp(distance / NametagSystem.scaleEndDistance, 0, 1)
+            data.label.TextSize = NametagSystem.textSize
+                + (NametagSystem.minTextSize - NametagSystem.textSize) * shrink
             data.label.TextTransparency = fade
             data.label.TextStrokeTransparency = 0.55 + 0.45 * fade
 
@@ -2231,7 +2238,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v74", 11, C.muted
+    Sidebar, "universal hub v75", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -3627,32 +3634,139 @@ function H.ToggleMosquito(player)
     end)
 end
 
--- V71 local-only avatar mimic. This changes only the local character appearance.
-local Mimic = {active=false, originalDescription=nil, target=nil}
+-- V75: client-side avatar overlay, following Anti Invis's visual-clone approach.
+-- No ApplyDescription call on the live local Humanoid is required.
+local Mimic = {active = false, target = nil, sourceCharacter = nil,
+    targetCharacter = nil, clone = nil, pairs = {}, hidden = {}}
 local UpdatePlayerActionButtons = function() end
 
 function H.StopMimic()
-    local hum = H.Hum()
-    if Mimic.active and hum and Mimic.originalDescription then
-        pcall(function() hum:ApplyDescription(Mimic.originalDescription) end)
+    if Mimic.clone then Mimic.clone:Destroy() end
+    for part, transparency in pairs(Mimic.hidden) do
+        if part and part.Parent then
+            pcall(function() part.LocalTransparencyModifier = transparency end)
+        end
     end
-    Mimic.active=false; Mimic.target=nil; Mimic.originalDescription=nil
+    Mimic.active = false
+    Mimic.target = nil
+    Mimic.sourceCharacter = nil
+    Mimic.targetCharacter = nil
+    Mimic.clone = nil
+    table.clear(Mimic.pairs)
+    table.clear(Mimic.hidden)
     UpdatePlayerActionButtons()
 end
 
 function H.MimicPlayer(player)
     if not player or player == LP then return end
-    local hum=H.Hum()
-    if not hum then return end
-    if Mimic.active then H.StopMimic(); hum=H.Hum(); if not hum then return end end
-    local okOriginal, original=pcall(function() return hum:GetAppliedDescription() end)
-    local okTarget, target=pcall(function() return Players:GetHumanoidDescriptionFromUserId(player.UserId) end)
-    if not okOriginal or not okTarget or not original or not target then return end
-    Mimic.originalDescription=original
-    Mimic.target=player
-    Mimic.active=true
-    pcall(function() hum:ApplyDescription(target) end)
+    H.StopMimic()
+
+    local localCharacter = LP.Character
+    local targetCharacter = player.Character
+    if not localCharacter or not targetCharacter then return end
+    local localRoot = localCharacter:FindFirstChild("HumanoidRootPart")
+    local targetRoot = targetCharacter:FindFirstChild("HumanoidRootPart")
+    if not localRoot or not targetRoot then return end
+
+    local archivable = targetCharacter.Archivable
+    targetCharacter.Archivable = true
+    local ok, clone = pcall(function() return targetCharacter:Clone() end)
+    targetCharacter.Archivable = archivable
+    if not ok or not clone then return end
+
+    clone.Name = "KHASTIFY_MimicAvatar"
+    local sourceParts = {}
+    for _, part in ipairs(targetCharacter:GetDescendants()) do
+        if part:IsA("BasePart") then
+            sourceParts[H.PartPath(part, targetCharacter)] = part
+        end
+    end
+
+    -- Match body parts to the local character, and keep accessories in
+    -- their correct positions relative to their original target body part.
+    for _, obj in ipairs(clone:GetDescendants()) do
+        if obj:IsA("Script") or obj:IsA("LocalScript") then
+            obj:Destroy()
+        elseif obj:IsA("JointInstance") or obj:IsA("WeldConstraint")
+            or obj:IsA("Constraint") then
+            obj:Destroy()
+        elseif obj:IsA("BasePart") then
+            local targetPart = sourceParts[H.PartPath(obj, clone)]
+            obj.Anchored = true
+            obj.CanCollide = false
+            obj.CanTouch = false
+            obj.CanQuery = false
+            obj.CastShadow = false
+            obj.LocalTransparencyModifier = 0
+            if obj.Name == "HumanoidRootPart" then
+                obj.Transparency = 1
+            end
+            if targetPart then
+                local localPart = localCharacter:FindFirstChild(targetPart.Name)
+                if not (localPart and localPart:IsA("BasePart")) then
+                    localPart = localRoot
+                end
+                -- Body parts follow their equivalent local part. Accessories
+                -- follow the local root using the target's live relative pose.
+                local isBody = targetPart.Parent == targetCharacter
+                table.insert(Mimic.pairs, {
+                    visual = obj,
+                    source = isBody and localPart or nil,
+                    targetPart = targetPart,
+                    targetRoot = targetRoot,
+                    localRoot = localRoot
+                })
+            end
+        elseif obj:IsA("ParticleEmitter") or obj:IsA("Trail")
+            or obj:IsA("Beam") then
+            obj.Enabled = false
+        end
+    end
+
+    -- Hide local body/accessories only for this client; remember each value.
+    for _, part in ipairs(localCharacter:GetDescendants()) do
+        if part:IsA("BasePart") then
+            Mimic.hidden[part] = part.LocalTransparencyModifier
+            part.LocalTransparencyModifier = 1
+        end
+    end
+
+    clone.Parent = workspace
+    Mimic.clone = clone
+    Mimic.sourceCharacter = localCharacter
+    Mimic.targetCharacter = targetCharacter
+    Mimic.target = player
+    Mimic.active = true
     UpdatePlayerActionButtons()
+end
+
+function H.MimicRender()
+    if not Mimic.active then return end
+    if not Mimic.clone or not Mimic.clone.Parent
+        or LP.Character ~= Mimic.sourceCharacter
+        or not Mimic.target or Mimic.target.Character ~= Mimic.targetCharacter then
+        H.StopMimic()
+        return
+    end
+    for _, pair in ipairs(Mimic.pairs) do
+        if pair.visual.Parent then
+            if pair.source and pair.source.Parent then
+                pair.visual.CFrame = pair.source.CFrame
+                pair.visual.Size = pair.source.Size
+            elseif pair.targetPart.Parent and pair.targetRoot.Parent
+                and pair.localRoot.Parent then
+                pair.visual.CFrame = pair.localRoot.CFrame
+                    * pair.targetRoot.CFrame:ToObjectSpace(pair.targetPart.CFrame)
+            end
+        end
+    end
+    -- New character parts added during mimic must also stay hidden.
+    for _, part in ipairs(Mimic.sourceCharacter:GetDescendants()) do
+        if part:IsA("BasePart") and Mimic.hidden[part] == nil then
+            Mimic.hidden[part] = part.LocalTransparencyModifier
+            part.LocalTransparencyModifier = 1
+        end
+    end
 end
 
 -- V71 accessory viewer. Roblox avatar/catalog endpoints provide equipped asset IDs and
@@ -5482,6 +5596,7 @@ H.Bind(Run.RenderStepped, function()
     end
 
     H.AntiInvisRender()
+    H.MimicRender()
 
     -- Match camera updates without rebuilding any skeleton frames.
     if State.skeleton then H.UpdateSkeletons() end
@@ -5670,7 +5785,7 @@ _G.KHASTIFY_HUB_CLEANUP = function()
 end
 
 print("====================================")
-print("KHASTIFY'S UNIVERSAL HUB V74")
+print("KHASTIFY'S UNIVERSAL HUB V75")
 print("ACCESSORY VIEWER / FRIENDS FILTER / MIMIC ADDED")
 print("FAVORITES SYSTEM ADDED")
 print("CHARMS ESP ADDED")
