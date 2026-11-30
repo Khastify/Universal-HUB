@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V97
+    KHASTIFY'S UNIVERSAL HUB V98
 
     NEW:
     - Favorites category
@@ -704,7 +704,7 @@ function H.Dash()
 end
 
 --==================================================
--- INVISIBLE V97 - INDEPENDENT CLIENT-SIDE AVATAR
+-- INVISIBLE V98 - INDEPENDENT CLIENT-SIDE AVATAR
 --==================================================
 
 local OFFSET = 11.5
@@ -2491,7 +2491,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v97", 11, C.muted
+    Sidebar, "universal hub v98", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -3719,7 +3719,7 @@ Sections.Commands = function()
                     H.StopFly()
                 end
             else
-                -- Invisible V97 flies using the independent visual rig.
+                -- Invisible V98 flies using the independent visual rig.
                 H.StopFly()
             end
 
@@ -5036,6 +5036,7 @@ local LarpItems = {}
 local LarpBusy = {}
 local LarpControls
 local LarpModal
+local LarpRemoveMode = false
 local LarpFile = "KHASTIFY_Larp_Accessories.json"
 local LarpDescriptionBase
 local LarpDescriptionCharacter
@@ -5181,17 +5182,27 @@ local function LarpRender()
         local toggle = H.Create("TextButton", {
             Position = UDim2.new(1, -87, 0.5, -15),
             Size = UDim2.fromOffset(76, 30),
-            Text = item.enabled and "ON" or "OFF",
+            Text = LarpRemoveMode and "Remove" or (item.enabled and "ON" or "OFF"),
             TextColor3 = C.text,
             Font = Enum.Font.GothamBold,
             TextSize = 12,
-            BackgroundColor3 = item.enabled and C.purple or C.hover,
+            BackgroundColor3 = LarpRemoveMode and C.hover or (item.enabled and C.purple or C.hover),
             BorderSizePixel = 0,
             AutoButtonColor = false
         }, card)
         H.Corner(toggle, 8)
         H.Bind(toggle.MouseButton1Click, function()
-            if item.enabled then
+            if LarpRemoveMode then
+                LarpRemove(item)
+                for index, candidate in ipairs(LarpItems) do
+                    if candidate == item then
+                        table.remove(LarpItems, index)
+                        break
+                    end
+                end
+                LarpSave()
+                LarpStatus("Removed " .. item.name)
+            elseif item.enabled then
                 LarpRemove(item)
             else
                 local ok, err = LarpApply(item)
@@ -5335,11 +5346,11 @@ local function LarpBuildControls()
     H.Corner(bar, 9)
     H.Stroke(bar, C.border)
     local plus = H.Create("TextButton", {
-        Size = UDim2.fromOffset(38, 31),
+        Size = UDim2.fromOffset(84, 31),
         Position = UDim2.fromOffset(0, 2),
         BackgroundColor3 = C.hover,
-        Text = "+", TextColor3 = C.purple,
-        Font = Enum.Font.GothamBold, TextSize = 26,
+        Text = "Add", TextColor3 = C.purple,
+        Font = Enum.Font.GothamBold, TextSize = 12,
         BorderSizePixel = 0
     }, bar)
     H.Corner(plus, 10)
@@ -5347,29 +5358,27 @@ local function LarpBuildControls()
     local minus = H.Create("TextButton", {
         AnchorPoint = Vector2.new(1, 0),
         Position = UDim2.new(1, 0, 0, 2),
-        Size = UDim2.fromOffset(38, 31),
+        Size = UDim2.fromOffset(84, 31),
         BackgroundColor3 = C.hover,
-        Text = "−", TextColor3 = C.purple,
-        Font = Enum.Font.GothamBold, TextSize = 26,
+        Text = LarpRemoveMode and "Cancel" or "Remove",
+        TextColor3 = C.purple,
+        Font = Enum.Font.GothamBold, TextSize = 12,
         BorderSizePixel = 0
     }, bar)
     H.Corner(minus, 10)
     H.Stroke(minus, C.purple)
     local status = H.Label(bar, "Add or remove accessories", 11, C.muted)
-    status.Position = UDim2.fromOffset(43, 3)
-    status.Size = UDim2.new(1, -86, 0, 29)
+    status.Position = UDim2.fromOffset(89, 3)
+    status.Size = UDim2.new(1, -178, 0, 29)
     status.TextXAlignment = Enum.TextXAlignment.Center
     LarpControls = {frame = bar, status = status}
     H.Bind(plus.MouseButton1Click, LarpPrompt)
     H.Bind(minus.MouseButton1Click, function()
-        if #LarpItems == 0 then
-            LarpStatus("No accessories to remove")
-            return
-        end
-        local item = table.remove(LarpItems)
-        LarpRemove(item)
-        LarpSave()
-        LarpStatus("Removed " .. item.name)
+        LarpRemoveMode = not LarpRemoveMode
+        minus.Text = LarpRemoveMode and "Cancel" or "Remove"
+        minus.BackgroundColor3 = LarpRemoveMode and C.purple or C.hover
+        minus.TextColor3 = LarpRemoveMode and C.text or C.purple
+        LarpStatus(LarpRemoveMode and "Select an accessory to remove" or "Add or remove accessories")
         LarpRender()
     end)
 end
@@ -6255,13 +6264,13 @@ _G.KHASTIFY_HUB_CLEANUP = function()
 end
 
 print("====================================")
-print("KHASTIFY'S UNIVERSAL HUB V97")
+print("KHASTIFY'S UNIVERSAL HUB V98")
 print("FRIENDS FILTER / INVISIBLE VISUAL UPDATE")
 print("FAVORITES SYSTEM ADDED")
 print("CHARMS ESP ADDED")
 print("SKELETON ESP ADDED")
 print("THROUGH-WALL ESP ENABLED")
-print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V97")
+print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V98")
 print("V53 MOVEMENT LAYOUT PRESERVED")
 print("CAMERA NAMETAGS SIZE 16")
 print("SPY SYSTEM PRESERVED")
