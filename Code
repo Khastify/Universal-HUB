@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V143
+    KHASTIFY'S UNIVERSAL HUB V144
 
     NEW:
     - Favorites category
@@ -6715,7 +6715,7 @@ end
 -- Restore each enabled 3D asset independently.  One slow catalog request
 -- must not block the other accessories from appearing on the avatar.
 -- The actual mesh, attachment weld, and saved offsets are unchanged.
--- V143: A new character invalidates all previous attachment bookkeeping.
+-- V144: A new character invalidates all previous attachment bookkeeping.
 -- Keep enabled preferences untouched; only clear references to the old rig.
 H.LarpRestoreGeneration = 0
 H.LarpDeathSnapshot = nil
@@ -6739,7 +6739,7 @@ local function LarpCaptureDeath(character)
     H.LarpDeathSnapshot = snapshot
     H.LarpPendingRespawn = true
     if LarpRender then LarpRender() end
-    print("[KHASTIFY LARP V143] Death detected; loadout toggled OFF")
+    print("[KHASTIFY LARP V144] Death detected; loadout toggled OFF")
 end
 
 local function LarpBindDeath(character)
@@ -7623,6 +7623,103 @@ H.Bind(Run.RenderStepped, function()
     end
 end)
 
+-- V144: Independent LARP character lifecycle watcher.
+-- The general respawn callback may yield or error before reaching LARP.
+-- Listen separately and also observe LP.Character for missed events.
+H.LarpObservedCharacter = LP.Character
+H.LarpRestoreRunning = false
+H.LarpRestoreTarget = nil
+
+function H.LarpOnNewCharacter(character)
+    if not Alive or not character then return end
+    if H.LarpObservedCharacter == character and H.LarpRestoreTarget == character then return end
+    H.LarpObservedCharacter = character
+    H.LarpRestoreTarget = character
+    print("[KHASTIFY LARP V144] Character detected")
+    task.spawn(function()
+        local humanoid = character:FindFirstChildOfClass("Humanoid")
+            or character:WaitForChild("Humanoid", 15)
+        if not Alive or LP.Character ~= character then return end
+        if not humanoid then
+            warn("[KHASTIFY LARP V144] New character missing Humanoid")
+            return
+        end
+        LarpBindDeath(character)
+        -- Wait for the actual body; do not depend on a fixed delay.
+        character:WaitForChild("HumanoidRootPart", 15)
+        character:WaitForChild("Head", 15)
+        if not Alive or LP.Character ~= character then return end
+        LarpPrepareCharacter(character)
+        local snapshot = H.LarpDeathSnapshot
+        if not snapshot or not H.LarpPendingRespawn then
+            H.LarpRestoreFast(character)
+            return
+        end
+        print("[KHASTIFY LARP V144] Respawn detected; starting ON toggles")
+        -- A new generation supersedes an old restore task.
+        H.LarpRestoreGeneration += 1
+        local generation = H.LarpRestoreGeneration
+        for attempt = 1, 20 do
+            if not Alive or LP.Character ~= character
+                or H.LarpRestoreGeneration ~= generation then return end
+            local remaining = 0
+            for item in pairs(snapshot) do
+                if not item.enabled then
+                    local ok, success, reason = pcall(LarpApply, item)
+                    if not ok or not success then
+                        remaining += 1
+                        if attempt == 20 then
+                            warn("[KHASTIFY LARP V144] Re-equip failed:",
+                                tostring(item.name), tostring(ok and reason or success))
+                        end
+                    end
+                end
+            end
+            if LarpRender then LarpRender() end
+            if remaining == 0 then
+                H.LarpPendingRespawn = false
+                if H.LarpDeathSnapshot == snapshot then
+                    H.LarpDeathSnapshot = nil
+                end
+                print("[KHASTIFY LARP V144] All saved items toggled ON")
+                break
+            end
+            task.wait(0.4)
+        end
+        -- Appearance can replace avatar parts after CharacterAdded.
+        local deadline = os.clock() + 12
+        while Alive and LP.Character == character
+            and not LP:HasAppearanceLoaded() and os.clock() < deadline do
+            task.wait(0.15)
+        end
+        if not Alive or LP.Character ~= character then return end
+        for _, item in ipairs(LarpItems) do
+            if item.enabled and LarpBodyPartTypes[item.assetTypeId] then
+                LarpRestoreBodyPart(item)
+                item._bodyCharacter = nil
+            end
+            if item.enabled then item._restoreCharacter = nil end
+        end
+        H.LarpRestoreFast(character)
+    end)
+end
+
+-- Dedicated event handler, registered independently from other respawn logic.
+H.Bind(LP.CharacterAdded, function(character)
+    H.LarpOnNewCharacter(character)
+end)
+
+-- Safety net for an event missed during initialization or other callbacks.
+task.spawn(function()
+    while Alive do
+        local character = LP.Character
+        if character and character ~= H.LarpObservedCharacter then
+            H.LarpOnNewCharacter(character)
+        end
+        task.wait(0.2)
+    end
+end)
+
 --==================================================
 -- RESPAWN
 --==================================================
@@ -7664,67 +7761,9 @@ H.Bind(LP.CharacterAdded, function(c)
         end
     end
 
-    -- V143: A persistent death snapshot is re-equipped on the new rig.
-    -- Do not consume the snapshot until all items have been switched ON.
-    if Alive and LP.Character == c then
-        LarpPrepareCharacter(c)
-    end
-
-    task.spawn(function()
-        if not Alive or LP.Character ~= c then return end
-        local snapshot = H.LarpDeathSnapshot
-        if snapshot and H.LarpPendingRespawn then
-            print("[KHASTIFY LARP V143] Respawn detected; starting ON toggles")
-            -- Try immediately, rather than waiting for HasAppearanceLoaded,
-            -- which can remain false for custom avatars.
-            for attempt = 1, 12 do
-                if not Alive or LP.Character ~= c then return end
-                local remaining = 0
-                for item in pairs(snapshot) do
-                    if not item.enabled then
-                        local ok, success, err = pcall(LarpApply, item)
-                        if not ok or not success then
-                            remaining += 1
-                            if attempt == 12 then
-                                warn("[KHASTIFY LARP V143] Re-equip failed:", item.name,
-                                    tostring(ok and err or success))
-                            end
-                        end
-                    end
-                end
-                if LarpRender then LarpRender() end
-                if remaining == 0 then
-                    H.LarpPendingRespawn = false
-                    if H.LarpDeathSnapshot == snapshot then
-                        H.LarpDeathSnapshot = nil
-                    end
-                    print("[KHASTIFY LARP V143] All saved items toggled ON")
-                    break
-                end
-                task.wait(0.35)
-            end
-        end
-
-        -- Appearance loading can replace the rig's parts. Recheck attachments
-        -- after it completes without blocking the initial ON toggles.
-        local deadline = os.clock() + 12
-        while Alive and LP.Character == c and not LP:HasAppearanceLoaded()
-            and os.clock() < deadline do
-            task.wait(0.1)
-        end
-        if not Alive or LP.Character ~= c then return end
-        for _, item in ipairs(LarpItems) do
-            if item.enabled and LarpBodyPartTypes[item.assetTypeId] then
-                LarpRestoreBodyPart(item)
-                item._bodyCharacter = nil
-            end
-        end
-        H.LarpRestoreFast(c)
-        task.delay(0.8, function()
-            if Alive and LP.Character == c then H.LarpRestoreFast(c) end
-        end)
-    end)
-    task.spawn(function() LarpBindDeath(c) end)
+    -- LARP respawn is managed by an independent listener below.
+    -- Keeping it outside this general-purpose callback prevents unrelated
+    -- respawn features from blocking the LARP re-equip sequence.
 
     task.wait(0.3)
 
@@ -7872,7 +7911,7 @@ _G.KHASTIFY_HUB_CLEANUP = function()
 end
 
 print("====================================")
-print("KHASTIFY'S UNIVERSAL HUB V143")
+print("KHASTIFY'S UNIVERSAL HUB V144")
 print("FRIENDS FILTER / INVISIBLE VISUAL UPDATE")
 print("FAVORITES SYSTEM ADDED")
 print("CHARMS ESP ADDED")
