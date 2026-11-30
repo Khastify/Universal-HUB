@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V141
+    KHASTIFY'S UNIVERSAL HUB V142
 
     NEW:
     - Favorites category
@@ -2812,7 +2812,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v141", 11, C.muted
+    Sidebar, "universal hub v142", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -6715,7 +6715,7 @@ end
 -- Restore each enabled 3D asset independently.  One slow catalog request
 -- must not block the other accessories from appearing on the avatar.
 -- The actual mesh, attachment weld, and saved offsets are unchanged.
--- V141: A new character invalidates all previous attachment bookkeeping.
+-- V142: A new character invalidates all previous attachment bookkeeping.
 -- Keep enabled preferences untouched; only clear references to the old rig.
 H.LarpRestoreGeneration = 0
 H.LarpDeathSnapshot = nil
@@ -6724,21 +6724,20 @@ H.LarpDeathConnection = nil
 local function LarpCaptureDeath(character)
     if not Alive or LP.Character ~= character then return end
     local snapshot = {}
+    H.LarpRestoreGeneration += 1
     for _, item in ipairs(LarpItems) do
-        if item.enabled then snapshot[item] = true end
-        -- Remove only local attachments. Do not change item.enabled or save
-        -- settings: these are the desired loadout for the next character.
-        LarpRestoreBodyPart(item)
-        if item.instance then
-            pcall(function() item.instance:Destroy() end)
-            item.instance = nil
+        if item.enabled then
+            snapshot[item] = true
+            -- Exactly the same OFF action as clicking the LARP toggle.
+            LarpRemove(item)
         end
-        item._adjustedInstance = nil
         item._restoreCharacter = nil
         item._restoreBusy = false
+        item._restoreGeneration = nil
     end
     H.LarpDeathSnapshot = snapshot
-    H.LarpRestoreGeneration += 1
+    if LarpRender then LarpRender() end
+    print("[KHASTIFY LARP V142] Death detected; loadout toggled OFF")
 end
 
 local function LarpBindDeath(character)
@@ -7663,20 +7662,20 @@ H.Bind(LP.CharacterAdded, function(c)
         end
     end
 
-    -- V141: on respawn, rebuild the exact loadout saved at death.
-    -- The normal startup path remains unchanged when there was no death.
+    -- V142: Actual OFF -> ON lifecycle, matching the LARP toggle button.
     if Alive and LP.Character == c then
         LarpPrepareCharacter(c)
     end
     local deathSnapshot = H.LarpDeathSnapshot
     H.LarpDeathSnapshot = nil
-    -- Start as soon as the new humanoid exists, just like startup.
-    H.LarpRestoreFast(c)
+    if not deathSnapshot then
+        -- Normal startup/character changes keep the original restore path.
+        H.LarpRestoreFast(c)
+    end
 
     task.spawn(function()
         if not Alive or LP.Character ~= c then return end
-        -- Wait for Roblox to finish replacing the avatar's default appearance
-        -- so newly applied local attachments aren't immediately overwritten.
+        -- Wait until Roblox finishes loading the character appearance.
         if not LP:HasAppearanceLoaded() then
             local deadline = os.clock() + 12
             while Alive and LP.Character == c and not LP:HasAppearanceLoaded()
@@ -7685,24 +7684,21 @@ H.Bind(LP.CharacterAdded, function(c)
             end
         end
         if not Alive or LP.Character ~= c then return end
-
-        -- Force a genuine off -> on attachment lifecycle without touching
-        -- persistent enabled flags, UI state, or the saved loadout.
         if deathSnapshot then
+            -- Re-enable via the same action as the ON toggle. Do not call
+            -- LarpRestoreFast until all items have been marked ON.
             for item in pairs(deathSnapshot) do
-                if item.enabled then
-                    LarpRestoreBodyPart(item)
-                    if item.instance then
-                        pcall(function() item.instance:Destroy() end)
-                        item.instance = nil
+                if not Alive or LP.Character ~= c then return end
+                if not item.enabled then
+                    local ok, err = LarpApply(item)
+                    if not ok then
+                        warn("[KHASTIFY LARP V142] Re-equip failed:", item.name, err)
                     end
-                    item._adjustedInstance = nil
-                    item._restoreCharacter = nil
-                    item._restoreBusy = false
                 end
             end
+            if LarpRender then LarpRender() end
+            print("[KHASTIFY LARP V142] Respawn detected; loadout toggled ON")
         else
-            -- Preserve existing body overlay refresh on non-death spawns.
             for _, item in ipairs(LarpItems) do
                 if item.enabled and LarpBodyPartTypes[item.assetTypeId] then
                     LarpRestoreBodyPart(item)
@@ -7710,7 +7706,6 @@ H.Bind(LP.CharacterAdded, function(c)
             end
         end
         H.LarpRestoreFast(c)
-        -- One verification pass, only for items still missing.
         task.delay(0.8, function()
             if Alive and LP.Character == c then H.LarpRestoreFast(c) end
         end)
@@ -7863,7 +7858,7 @@ _G.KHASTIFY_HUB_CLEANUP = function()
 end
 
 print("====================================")
-print("KHASTIFY'S UNIVERSAL HUB V141")
+print("KHASTIFY'S UNIVERSAL HUB V142")
 print("FRIENDS FILTER / INVISIBLE VISUAL UPDATE")
 print("FAVORITES SYSTEM ADDED")
 print("CHARMS ESP ADDED")
