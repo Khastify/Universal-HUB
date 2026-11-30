@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V118
+    KHASTIFY'S UNIVERSAL HUB V119
 
     NEW:
     - Favorites category
@@ -61,6 +61,33 @@ function H.Create(class, props, parent)
 
     for key, value in pairs(props or {}) do
         obj[key] = value
+    end
+
+    -- Surface transparency is applied only to filled UI components.
+    -- Keep transparent overlays, icons, labels, and contour strokes intact.
+    if class == "Frame" or class == "TextButton" or class == "TextBox"
+        or class == "ScrollingFrame" or class == "ImageButton" then
+        local name = props and props.Name or ""
+        local isDecoration = name == "IconStroke" or name == "TopoContour" or name == "TopographicBackground"
+            or name == "PopupTopographicBackground"
+            or name:find("Shadow") ~= nil
+        local alpha = obj.BackgroundTransparency
+        local withinHub = false
+        local ancestor = parent
+        while ancestor do
+            if ancestor.Name == "KhastifyUniversalHub" then
+                withinHub = true
+                break
+            end
+            ancestor = ancestor.Parent
+        end
+        if withinHub and not isDecoration and alpha < 0.999 then
+            if alpha <= 0.001 then
+                obj.BackgroundTransparency = 0.08
+            elseif alpha <= 0.081 then
+                obj.BackgroundTransparency = 0.15
+            end
+        end
     end
 
     obj.Parent = parent
@@ -152,7 +179,8 @@ function H.IconFrame(parent, x, y, w, h, color, radius)
         Position = UDim2.fromOffset(x, y),
         Size = UDim2.fromOffset(w, h),
         BackgroundColor3 = color,
-        BorderSizePixel = 0
+        BorderSizePixel = 0,
+        Name = "IconStroke"
     }, parent)
 
     if radius then H.Corner(frame, radius) end
@@ -688,7 +716,7 @@ function H.Dash()
 end
 
 --==================================================
--- INVISIBLE V118 - INDEPENDENT CLIENT-SIDE AVATAR
+-- INVISIBLE V119 - INDEPENDENT CLIENT-SIDE AVATAR
 --==================================================
 
 local OFFSET = 11.5
@@ -2440,9 +2468,12 @@ local Window = H.Create("Frame", {
         State.uiY, -HEIGHT / 2
     ),
     BackgroundColor3 = C.bg,
+    BackgroundTransparency = 0.08,
     BorderSizePixel = 0,
     ClipsDescendants = true
 }, GUI)
+
+Window.BackgroundTransparency = 0.08
 
 -- Independent shadow GUI guarantees the shadow renders behind the hub,
 -- regardless of sibling ZIndex sorting or Window.ClipsDescendants.
@@ -2452,13 +2483,13 @@ local ShadowGUI = H.Create("ScreenGui", {
     ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 }, Parent)
 local WindowShadow = {}
-for layer = 7, 1, -1 do
-    local spread = layer * 4
+for layer = 6, 1, -1 do
+    local spread = layer * 2.6
     local shadow = H.Create("Frame", {
         Name = "WindowShadow" .. layer,
         Size = UDim2.fromOffset(WIDTH + spread * 2, HEIGHT + spread * 2),
         BackgroundColor3 = Color3.fromRGB(0, 0, 0),
-        BackgroundTransparency = 0.78 + layer * 0.025,
+        BackgroundTransparency = 0.62 + layer * 0.050,
         BorderSizePixel = 0,
         ZIndex = 1, Active = false
     }, ShadowGUI)
@@ -2468,10 +2499,10 @@ end
 local function SyncWindowShadow()
     ShadowGUI.Enabled = GUI.Enabled and Window.Visible
     for layer, shadow in ipairs(WindowShadow) do
-        local spread = layer * 4
+        local spread = layer * 2.6
         shadow.Position = UDim2.new(
             Window.Position.X.Scale, Window.Position.X.Offset - spread,
-            Window.Position.Y.Scale, Window.Position.Y.Offset - spread + 7
+            Window.Position.Y.Scale, Window.Position.Y.Offset - spread + 5
         )
     end
 end
@@ -2484,7 +2515,7 @@ H.Corner(Window, 17)
 H.Stroke(Window, C.border)
 
 --==================================================
--- V118: LOW-OVERHEAD TOPOGRAPHIC BACKGROUND
+-- V119: LOW-OVERHEAD TOPOGRAPHIC BACKGROUND
 -- Adapted from the supplied Python height-field / marching-squares
 -- concept. Pooled UI segments; no per-frame Instance allocation.
 --==================================================
@@ -2492,9 +2523,9 @@ local Topo = {}
 Topo.Enabled = true
 Topo.Running = true
 Topo.Phase = 0
-Topo.FPS = 50
+Topo.FPS = 80
 Topo.Spacing = 10
-Topo.MaxSegments = 1500
+Topo.MaxSegments = 2500
 Topo.Levels = {-1.2, -0.8, -0.4, 0, 0.4, 0.8, 1.2}
 Topo.LineColor = C.purple
 Topo.Layer = H.Create("Frame", {
@@ -2620,6 +2651,52 @@ local function topoRender(context)
     end
 end
 
+-- Shadows for popups live beside their panels (not inside clipped panels).
+-- Each shadow is tied to its popup's lifetime and follows the popup.
+local function AddPopupShadow(panel, parent, cornerRadius)
+    local layers = {}
+    for layer = 5, 1, -1 do
+        local spread = layer * 2.4
+        local shadow = H.Create("Frame", {
+            Name = "PopupShadow" .. layer,
+            Size = UDim2.fromOffset(panel.AbsoluteSize.X + spread * 2,
+                panel.AbsoluteSize.Y + spread * 2),
+            BackgroundColor3 = Color3.fromRGB(0, 0, 0),
+            BackgroundTransparency = 0.64 + layer * 0.057,
+            BorderSizePixel = 0,
+            ZIndex = math.max(0, panel.ZIndex - 1),
+            Active = false
+        }, parent)
+        H.Corner(shadow, (cornerRadius or 12) + spread)
+        layers[#layers + 1] = {shadow = shadow, spread = spread}
+    end
+    local function sync()
+        if not panel.Parent then return end
+        local origin = parent.AbsolutePosition
+        for _, layer in ipairs(layers) do
+            local shadow = layer.shadow
+            local spread = layer.spread
+            shadow.Size = UDim2.fromOffset(panel.AbsoluteSize.X + spread * 2,
+                panel.AbsoluteSize.Y + spread * 2)
+            shadow.Position = UDim2.fromOffset(
+                panel.AbsolutePosition.X - origin.X - spread,
+                panel.AbsolutePosition.Y - origin.Y - spread + 4)
+            shadow.Visible = panel.Visible
+        end
+    end
+    H.Bind(panel:GetPropertyChangedSignal("Position"), sync)
+    H.Bind(panel:GetPropertyChangedSignal("AbsolutePosition"), sync)
+    H.Bind(panel:GetPropertyChangedSignal("AbsoluteSize"), sync)
+    H.Bind(panel:GetPropertyChangedSignal("Visible"), sync)
+    H.Bind(panel.AncestryChanged, function()
+        if not panel.Parent then
+            for _, layer in ipairs(layers) do layer.shadow:Destroy() end
+        end
+    end)
+    task.defer(sync)
+    return layers
+end
+
 local PopupTopoContexts = {}
 local function AddPopupTopography(panel, maxSegments)
     local context = {
@@ -2664,22 +2741,9 @@ task.spawn(function()
     end
 end)
 
--- Keep all filled UI surfaces 92% opaque. Labels, icon strokes,
--- tab text, headers, and already-transparent elements are untouched.
-local function topoSurface(obj)
-    if not obj:IsA("GuiObject") then return end
-    if obj == Topo.Layer or obj:IsDescendantOf(Topo.Layer) then return end
-    if obj:IsA("TextLabel") or obj:IsA("ImageLabel")
-        or obj:IsA("ImageButton") then return end
-    if obj:IsA("Frame") or obj:IsA("TextButton")
-        or obj:IsA("TextBox") or obj:IsA("ScrollingFrame") then
-        if obj.BackgroundTransparency < 0.08 then
-            obj.BackgroundTransparency = 0.08
-        end
-    end
-end
-H.Bind(Window.DescendantAdded, topoSurface)
-for _, obj in ipairs(Window:GetDescendants()) do topoSurface(obj) end
+-- Transparency is set centrally in H.Create, including popup surfaces.
+-- The window itself is 8% transparent; previously 8%-filled surfaces
+-- become 15%. Transparent labels and topographic lines are untouched.
 
 
 local Sidebar = H.Create("Frame", {
@@ -2697,7 +2761,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v118", 11, C.muted
+    Sidebar, "universal hub v119", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -2995,7 +3059,7 @@ function H.UpdateNav()
 
         data.button.BackgroundColor3 =
             selected and C.selected or C.side
-        data.button.BackgroundTransparency = selected and 0.08 or 1
+        data.button.BackgroundTransparency = selected and 0.15 or 1
 
         data.label.TextColor3 =
             selected and C.purple or C.muted
@@ -3939,7 +4003,7 @@ Sections.Commands = function()
                     H.StopFly()
                 end
             else
-                -- Invisible V118 flies using the independent visual rig.
+                -- Invisible V119 flies using the independent visual rig.
                 H.StopFly()
             end
 
@@ -4182,9 +4246,10 @@ function H.OpenPlayerProfile(player)
         Name = "KHASTIFY_PlayerProfile", Size = UDim2.fromOffset(365, 530),
         Position = UDim2.new(0.5, 310, 0.5, -265),
         BackgroundColor3 = C.bg, BorderSizePixel = 0,
-        ClipsDescendants = true, Active = true
+        ClipsDescendants = true, Active = true, ZIndex = 2
     }, GUI)
     ProfileWindow = panel
+    AddPopupShadow(panel, GUI, 17)
     H.Corner(panel, 17); H.Stroke(panel, C.border, 1)
     AddPopupTopography(panel, 520)
     local header = H.Create("Frame", {Size = UDim2.new(1, 0, 0, 43), BackgroundTransparency = 1, BorderSizePixel = 0, Active = true, ZIndex = 3}, panel)
@@ -5776,7 +5841,7 @@ local function LarpDragCleanup()
     if drag.ghost then drag.ghost:Destroy() end
     if drag.card and drag.card.Parent then
         drag.card.Visible = true
-        drag.card.BackgroundTransparency = drag.originalTransparency or 0.08
+        drag.card.BackgroundTransparency = drag.originalTransparency or 0.15
     end
     drag.ghost, drag.card, drag.item = nil, nil, nil
     drag.pending, drag.active = false, false
@@ -6198,6 +6263,7 @@ local function LarpPrompt()
     }, overlay)
     H.Corner(panel, 12)
     H.Stroke(panel, C.border)
+    AddPopupShadow(panel, overlay, 12)
     AddPopupTopography(panel, 300)
     local heading = H.Label(panel, "Add accessory ID", 15, C.text, true)
     heading.Position = UDim2.fromOffset(15, 12)
@@ -7225,13 +7291,13 @@ _G.KHASTIFY_HUB_CLEANUP = function()
 end
 
 print("====================================")
-print("KHASTIFY'S UNIVERSAL HUB V118")
+print("KHASTIFY'S UNIVERSAL HUB V119")
 print("FRIENDS FILTER / INVISIBLE VISUAL UPDATE")
 print("FAVORITES SYSTEM ADDED")
 print("CHARMS ESP ADDED")
 print("SKELETON ESP ADDED")
 print("THROUGH-WALL ESP ENABLED")
-print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V118")
+print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V119")
 print("V53 MOVEMENT LAYOUT PRESERVED")
 print("CAMERA NAMETAGS SIZE 16")
 print("SPY SYSTEM PRESERVED")
