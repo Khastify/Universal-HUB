@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V135
+    KHASTIFY'S UNIVERSAL HUB V136
 
     NEW:
     - Favorites category
@@ -738,7 +738,7 @@ function H.Dash()
 end
 
 --==================================================
--- INVISIBLE V135 - INDEPENDENT CLIENT-SIDE AVATAR
+-- INVISIBLE V136 - INDEPENDENT CLIENT-SIDE AVATAR
 --==================================================
 
 local OFFSET = 11.5
@@ -2564,7 +2564,7 @@ H.Corner(Window, 17)
 H.Stroke(Window, C.border)
 
 --==================================================
--- V135: LOW-OVERHEAD TOPOGRAPHIC BACKGROUND
+-- V136: LOW-OVERHEAD TOPOGRAPHIC BACKGROUND
 -- Adapted from the supplied Python height-field / marching-squares
 -- concept. Pooled UI segments; no per-frame Instance allocation.
 --==================================================
@@ -2812,7 +2812,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v135", 11, C.muted
+    Sidebar, "universal hub v136", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -4055,7 +4055,7 @@ Sections.Commands = function()
                     H.StopFly()
                 end
             else
-                -- Invisible V135 flies using the independent visual rig.
+                -- Invisible V136 flies using the independent visual rig.
                 H.StopFly()
             end
 
@@ -4326,7 +4326,7 @@ function H.ClearProfileHighlight()
 end
 
 --==================================================
--- V135 GTA-STYLE LONG-DISTANCE TELEPORT TRANSITION
+-- V136 GTA-STYLE LONG-DISTANCE TELEPORT TRANSITION
 --==================================================
 -- Visual homage to the supplied character-switch reference. The reference
 -- video's original soundtrack cannot be embedded in a Luau source file.
@@ -6925,7 +6925,8 @@ Sections.Settings = function()
             AutoButtonColor = false, Rotation = 0
         }, gtaCard)
         local options = H.Create("Frame", {
-            Position = UDim2.fromOffset(13, 63),
+            -- Inner padding keeps the full rounded border visible.
+            Position = UDim2.fromOffset(13, 64),
             Size = UDim2.new(1, -26, 0, 0),
             BackgroundTransparency = 1, ClipsDescendants = true,
             Visible = false
@@ -6937,8 +6938,8 @@ Sections.Settings = function()
         }) do
             local key = option[2]
             local button = H.Create("TextButton", {
-                Position = UDim2.fromOffset(0, (i - 1) * 38),
-                Size = UDim2.new(1, 0, 0, 32),
+                Position = UDim2.fromOffset(3, 4 + (i - 1) * 40),
+                Size = UDim2.new(1, -6, 0, 32),
                 BackgroundColor3 = C.hover,
                 BackgroundTransparency = 0.08,
                 BorderSizePixel = 0, AutoButtonColor = false,
@@ -6964,9 +6965,9 @@ Sections.Settings = function()
             if expanded then options.Visible = true end
             H.Tween(arrow, {Rotation = expanded and 90 or 0}, 0.22)
             H.Tween(gtaCard, {Size = UDim2.new(1, 0, 0,
-                expanded and 187 or 60)}, 0.22)
+                expanded and 204 or 60)}, 0.22)
             H.Tween(options, {Size = UDim2.new(1, -26, 0,
-                expanded and 108 or 0)}, 0.22)
+                expanded and 124 or 0)}, 0.22)
             if not expanded then
                 task.delay(0.23, function()
                     if not expanded and options.Parent then options.Visible = false end
@@ -7642,7 +7643,7 @@ task.defer(function()
 end)
 
 --==================================================
--- V135 CUSTOM CHAT BUBBLE APPEARANCE
+-- V136 CUSTOM CHAT BUBBLE APPEARANCE
 --==================================================
 -- BubbleChatConfiguration controls the native text bubble shape.
 -- Roblox may restrict the built-in voice microphone; the badge below
@@ -7728,13 +7729,13 @@ _G.KHASTIFY_HUB_CLEANUP = function()
 end
 
 print("====================================")
-print("KHASTIFY'S UNIVERSAL HUB V135")
+print("KHASTIFY'S UNIVERSAL HUB V136")
 print("FRIENDS FILTER / INVISIBLE VISUAL UPDATE")
 print("FAVORITES SYSTEM ADDED")
 print("CHARMS ESP ADDED")
 print("SKELETON ESP ADDED")
 print("THROUGH-WALL ESP ENABLED")
-print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V135")
+print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V136")
 print("V53 MOVEMENT LAYOUT PRESERVED")
 print("CAMERA NAMETAGS SIZE 16")
 print("SPY SYSTEM PRESERVED")
