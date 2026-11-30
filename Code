@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V79
+    KHASTIFY'S UNIVERSAL HUB V80
 
     NEW:
     - Favorites category
@@ -670,7 +670,7 @@ function H.Dash()
 end
 
 --==================================================
--- INVISIBLE V79 - INDEPENDENT CLIENT-SIDE AVATAR
+-- INVISIBLE V80 - INDEPENDENT CLIENT-SIDE AVATAR
 --==================================================
 
 local OFFSET = 35
@@ -691,6 +691,7 @@ local InvisibleSavedParts = {}
 local InvisibleSavedEffects = {}
 local InvisibleConnections = {}
 local InvisibleTracks = {}
+local InvisibleAnimationState = nil
 local InvisibleJumpRequested = false
 local InvisibleMove = Vector3.zero
 local InvisibleControls
@@ -736,6 +737,7 @@ function H.DestroyInvisible()
         pcall(function() track:Stop(0) track:Destroy() end)
     end
     table.clear(InvisibleTracks)
+    InvisibleAnimationState = nil
     if VisualAvatar then VisualAvatar:Destroy() end
     if InvisibleFloor then InvisibleFloor:Destroy() end
     if InvisibleIndicator then InvisibleIndicator:Destroy() end
@@ -887,49 +889,93 @@ local function InvisibleStartFly()
     InvisibleFlyGyro.Parent = VisualRoot
 end
 
-local function InvisibleAnimate()
-    if not VisualHumanoid then return end
-    local originalHumanoid = H.Hum()
-    local sourceAnimator = originalHumanoid and originalHumanoid:FindFirstChildOfClass("Animator")
-    local targetAnimator = VisualHumanoid:FindFirstChildOfClass("Animator")
-    if not targetAnimator then
-        targetAnimator = Instance.new("Animator")
-        targetAnimator.Parent = VisualHumanoid
-    end
-    if not sourceAnimator then return end
+-- Drive the visual rig's animation from its own motion, not from the
+-- stationary underground humanoid (which reports falling).
+local InvisibleAnimationIds = {
+    idle = "rbxassetid://507766666",
+    walk = "rbxassetid://507777826",
+    run = "rbxassetid://507767714",
+    jump = "rbxassetid://507765000",
+    fall = "rbxassetid://507767968",
+    climb = "rbxassetid://507765644",
+    swim = "rbxassetid://507784897",
+}
 
-    local current = {}
-    for _, sourceTrack in ipairs(sourceAnimator:GetPlayingAnimationTracks()) do
-        local animation = sourceTrack.Animation
-        if animation and animation.AnimationId ~= "" then
-            local id = animation.AnimationId
-            current[id] = true
-            if not InvisibleTracks[id] then
-                local ok, track = pcall(function()
-                    return targetAnimator:LoadAnimation(animation)
-                end)
-                if ok and track then
-                    InvisibleTracks[id] = track
-                    pcall(function()
-                        track.Priority = sourceTrack.Priority
-                        track:Play(0.12)
-                    end)
-                end
-            end
-            local visualTrack = InvisibleTracks[id]
-            if visualTrack then
-                pcall(function()
-                    visualTrack:AdjustSpeed(sourceTrack.Speed)
-                end)
+
+local function InvisibleReadAnimationIds()
+    local character = H.Char()
+    local animate = character and character:FindFirstChild("Animate")
+    if not animate then return end
+    for _, state in ipairs({"idle", "walk", "run", "jump", "fall", "climb", "swim"}) do
+        local folder = animate:FindFirstChild(state)
+        if folder then
+            local animation = folder:FindFirstChildWhichIsA("Animation", true)
+            if animation and animation.AnimationId ~= "" then
+                InvisibleAnimationIds[state] = animation.AnimationId
             end
         end
     end
-    for id, track in pairs(InvisibleTracks) do
-        if not current[id] then
-            pcall(function() track:Stop(0.12) track:Destroy() end)
-            InvisibleTracks[id] = nil
+end
+
+local function InvisibleAnimate()
+    if not VisualHumanoid or not VisualRoot then return end
+
+    local animator = VisualHumanoid:FindFirstChildOfClass("Animator")
+    if not animator then
+        animator = Instance.new("Animator")
+        animator.Parent = VisualHumanoid
+    end
+
+    local humanoidState = VisualHumanoid:GetState()
+    local horizontalVelocity = Vector3.new(
+        VisualRoot.AssemblyLinearVelocity.X, 0,
+        VisualRoot.AssemblyLinearVelocity.Z
+    ).Magnitude
+    local state
+
+    if State.fly then
+        state = horizontalVelocity > 1 and "run" or "idle"
+    elseif humanoidState == Enum.HumanoidStateType.Climbing then
+        state = "climb"
+    elseif humanoidState == Enum.HumanoidStateType.Swimming then
+        state = "swim"
+    elseif humanoidState == Enum.HumanoidStateType.Jumping then
+        state = "jump"
+    elseif humanoidState == Enum.HumanoidStateType.Freefall then
+        state = "fall"
+    elseif horizontalVelocity > 0.8 then
+        state = horizontalVelocity > 13 and "run" or "walk"
+    else
+        state = "idle"
+    end
+
+    if InvisibleAnimationState == state and InvisibleTracks[state]
+        and InvisibleTracks[state].IsPlaying then
+        return
+    end
+
+    InvisibleAnimationState = state
+    for name, track in pairs(InvisibleTracks) do
+        if name ~= state then
+            pcall(function() track:Stop(0.15) end)
         end
     end
+
+    local track = InvisibleTracks[state]
+    if not track then
+        local animation = Instance.new("Animation")
+        animation.AnimationId = InvisibleAnimationIds[state]
+        local ok, loaded = pcall(function()
+            return animator:LoadAnimation(animation)
+        end)
+        animation:Destroy()
+        if not ok or not loaded then return end
+        track = loaded
+        track.Priority = Enum.AnimationPriority.Movement
+        track.Looped = state ~= "jump"
+        InvisibleTracks[state] = track
+    end
+    pcall(function() track:Play(0.15) end)
 end
 
 function H.SetInvisible(enabled)
@@ -973,6 +1019,8 @@ function H.SetInvisible(enabled)
         State.invisible = false
         return
     end
+    InvisibleReadAnimationIds()
+    InvisibleAnimationState = nil
     VisualAvatar = clone
     VisualRoot = clone:FindFirstChild("HumanoidRootPart")
     VisualHumanoid = clone:FindFirstChildOfClass("Humanoid")
@@ -1031,8 +1079,8 @@ function H.SetInvisible(enabled)
         Text = "Invisible",
         Font = Enum.Font.GothamBold,
         TextSize = 24,
-        TextColor3 = Color3.fromRGB(0, 0, 0),
-        TextStrokeColor3 = C.purple,
+        TextColor3 = C.purple,
+        TextStrokeColor3 = Color3.fromRGB(0, 0, 0),
         TextStrokeTransparency = 0,
         ZIndex = 10
     }, InvisibleIndicator)
@@ -2331,7 +2379,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v79", 11, C.muted
+    Sidebar, "universal hub v80", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -3558,7 +3606,7 @@ Sections.Commands = function()
                     H.StopFly()
                 end
             else
-                -- Invisible V79 flies using the independent visual rig.
+                -- Invisible V80 flies using the independent visual rig.
                 H.StopFly()
             end
 
@@ -5650,13 +5698,13 @@ _G.KHASTIFY_HUB_CLEANUP = function()
 end
 
 print("====================================")
-print("KHASTIFY'S UNIVERSAL HUB V79")
+print("KHASTIFY'S UNIVERSAL HUB V80")
 print("FRIENDS FILTER / INVISIBLE VISUAL UPDATE")
 print("FAVORITES SYSTEM ADDED")
 print("CHARMS ESP ADDED")
 print("SKELETON ESP ADDED")
 print("THROUGH-WALL ESP ENABLED")
-print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V79")
+print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V80")
 print("V53 MOVEMENT LAYOUT PRESERVED")
 print("CAMERA NAMETAGS SIZE 16")
 print("SPY SYSTEM PRESERVED")
