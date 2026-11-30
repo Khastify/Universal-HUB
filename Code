@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V134
+    KHASTIFY'S UNIVERSAL HUB V135
 
     NEW:
     - Favorites category
@@ -738,7 +738,7 @@ function H.Dash()
 end
 
 --==================================================
--- INVISIBLE V134 - INDEPENDENT CLIENT-SIDE AVATAR
+-- INVISIBLE V135 - INDEPENDENT CLIENT-SIDE AVATAR
 --==================================================
 
 local OFFSET = 11.5
@@ -2564,7 +2564,7 @@ H.Corner(Window, 17)
 H.Stroke(Window, C.border)
 
 --==================================================
--- V134: LOW-OVERHEAD TOPOGRAPHIC BACKGROUND
+-- V135: LOW-OVERHEAD TOPOGRAPHIC BACKGROUND
 -- Adapted from the supplied Python height-field / marching-squares
 -- concept. Pooled UI segments; no per-frame Instance allocation.
 --==================================================
@@ -2812,7 +2812,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v134", 11, C.muted
+    Sidebar, "universal hub v135", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -4055,7 +4055,7 @@ Sections.Commands = function()
                     H.StopFly()
                 end
             else
-                -- Invisible V134 flies using the independent visual rig.
+                -- Invisible V135 flies using the independent visual rig.
                 H.StopFly()
             end
 
@@ -4220,6 +4220,31 @@ function H.StopMosquito()
     Mosquito.target, Mosquito.character, Mosquito.root = nil, nil, nil
 end
 
+-- Stop Mosquito with the same reverse cinematic used by Stop Spy.
+-- Stop the orbit loop immediately, but defer restoring the original pivot
+-- until the camera reaches it. A second stop request cannot interrupt it.
+do
+    local stopMosquitoImmediately = H.StopMosquito
+    local returningMosquito = false
+    function H.StopMosquito()
+        if not Mosquito.active or returningMosquito then return end
+        local character = Mosquito.character
+        local savedPivot = Mosquito.start
+        if not State.gtaTeleport or not State.gtaCinematicMosquito
+            or not H.GTATeleport or not character or not character.Parent
+            or character ~= LP.Character or not savedPivot then
+            stopMosquitoImmediately()
+            return
+        end
+        returningMosquito = true
+        Mosquito.token += 1 -- stop the orbit Heartbeat before the camera rises
+        H.GTATeleport(character, savedPivot, false, function()
+            stopMosquitoImmediately()
+            returningMosquito = false
+        end, "Mosquito")
+    end
+end
+
 function H.ToggleMosquito(player, cinematicComplete)
     if not cinematicComplete and not (Mosquito.active and Mosquito.target == player) then
         local target = player and player.Character
@@ -4301,7 +4326,7 @@ function H.ClearProfileHighlight()
 end
 
 --==================================================
--- V134 GTA-STYLE LONG-DISTANCE TELEPORT TRANSITION
+-- V135 GTA-STYLE LONG-DISTANCE TELEPORT TRANSITION
 --==================================================
 -- Visual homage to the supplied character-switch reference. The reference
 -- video's original soundtrack cannot be embedded in a Luau source file.
@@ -6867,55 +6892,90 @@ Sections.Settings = function()
     end)
 
     H.SectionTitle("Teleport Effects")
-    -- Expandable settings are INSIDE the same feature card, like Larp cards.
-    local gtaCard = H.Toggle("GTA VI Cinematic", "gtaTeleport", "All")
-    gtaCard.ClipsDescendants = true
-    local gtaArrowButton = H.Create("TextButton", {
-        Name = "GTAOptionsArrow",
-        Position = UDim2.new(1, -151, 0, 11),
-        Size = UDim2.fromOffset(25, 35),
-        BackgroundTransparency = 1,
-        BorderSizePixel = 0,
-        Text = "▾", TextColor3 = C.purple,
-        TextSize = 19, Font = Enum.Font.GothamBold,
-        AutoButtonColor = false, ZIndex = 6
-    }, gtaCard)
-    local gtaRows = {
-        {"TP", "gtaCinematicTP"},
-        {"Spy", "gtaCinematicSpy"},
-        {"Mosquito", "gtaCinematicMosquito"}
-    }
-    for i, option in ipairs(gtaRows) do
-        local key = option[2]
-        local row = H.Create("TextButton", {
-            Position = UDim2.fromOffset(12, 64 + (i - 1) * 38),
-            Size = UDim2.new(1, -24, 0, 34),
-            BackgroundColor3 = C.selected, BackgroundTransparency = 0.08,
-            BorderSizePixel = 0, Text = "", AutoButtonColor = false,
-            ZIndex = 6
-        }, gtaCard)
-        H.Corner(row, 7)
-        local label = H.Label(row, option[1], 12, C.text, true)
-        label.Position = UDim2.fromOffset(12, 0)
-        label.Size = UDim2.new(1, -90, 1, 0)
-        local indicator = H.Label(row, State[key] and "ON" or "OFF", 12,
-            State[key] and C.purple or C.muted, true)
-        indicator.Position = UDim2.new(1, -58, 0, 0)
-        indicator.Size = UDim2.fromOffset(48, 34)
-        indicator.TextXAlignment = Enum.TextXAlignment.Center
-        H.Bind(row.MouseButton1Click, function()
-            State[key] = not State[key]
-            indicator.Text = State[key] and "ON" or "OFF"
-            indicator.TextColor3 = State[key] and C.purple or C.muted
+    -- Same in-card expansion and right-edge chevron as ESP color pickers.
+    -- This custom card deliberately has NO MouseEnter/MouseLeave color tween.
+    do
+        local gtaCard = H.MakeCard(60)
+        gtaCard.ClipsDescendants = true
+        local title = H.Label(gtaCard, "GTA VI Cinematic", 14, C.text, true)
+        title.Position = UDim2.fromOffset(15, 8)
+        title.Size = UDim2.new(1, -165, 0, 24)
+        local status = H.Label(gtaCard,
+            State.gtaTeleport and "Enabled" or "Disabled", 12, C.faint)
+        status.Position = UDim2.fromOffset(15, 33)
+        status.Size = UDim2.new(1, -165, 0, 18)
+        local function toggleCinematic()
+            State.gtaTeleport = not State.gtaTeleport
+            status.Text = State.gtaTeleport and "Enabled" or "Disabled"
             H.Save()
+        end
+        Commands["GTA VI Cinematic"] = toggleCinematic
+        local hit = H.Create("TextButton", {
+            Size = UDim2.new(1, -155, 0, 60),
+            BackgroundTransparency = 1, Text = "", AutoButtonColor = false
+        }, gtaCard)
+        H.Bind(hit.MouseButton1Click, toggleCinematic)
+        local arrow = H.Create("TextButton", {
+            Name = "GTAOptionsArrow",
+            Position = UDim2.new(1, -30, 0, 17),
+            Size = UDim2.fromOffset(25, 28),
+            BackgroundTransparency = 1, BorderSizePixel = 0,
+            Text = "›", TextColor3 = C.purple,
+            TextSize = 25, Font = Enum.Font.GothamMedium,
+            AutoButtonColor = false, Rotation = 0
+        }, gtaCard)
+        local options = H.Create("Frame", {
+            Position = UDim2.fromOffset(13, 63),
+            Size = UDim2.new(1, -26, 0, 0),
+            BackgroundTransparency = 1, ClipsDescendants = true,
+            Visible = false
+        }, gtaCard)
+        for i, option in ipairs({
+            {"TP", "gtaCinematicTP"},
+            {"Spy", "gtaCinematicSpy"},
+            {"Mosquito", "gtaCinematicMosquito"}
+        }) do
+            local key = option[2]
+            local button = H.Create("TextButton", {
+                Position = UDim2.fromOffset(0, (i - 1) * 38),
+                Size = UDim2.new(1, 0, 0, 32),
+                BackgroundColor3 = C.hover,
+                BackgroundTransparency = 0.08,
+                BorderSizePixel = 0, AutoButtonColor = false,
+                Text = option[1], TextColor3 = C.purple,
+                TextSize = 12, Font = Enum.Font.GothamBold
+            }, options)
+            H.Corner(button, 8)
+            H.Stroke(button, C.purple)
+            local indicator = H.Label(button, State[key] and "ON" or "OFF",
+                11, C.purple, true)
+            indicator.Position = UDim2.new(1, -53, 0, 0)
+            indicator.Size = UDim2.fromOffset(45, 32)
+            indicator.TextXAlignment = Enum.TextXAlignment.Center
+            H.Bind(button.MouseButton1Click, function()
+                State[key] = not State[key]
+                indicator.Text = State[key] and "ON" or "OFF"
+                H.Save()
+            end)
+        end
+        local expanded = false
+        H.Bind(arrow.MouseButton1Click, function()
+            expanded = not expanded
+            if expanded then options.Visible = true end
+            H.Tween(arrow, {Rotation = expanded and 90 or 0}, 0.22)
+            H.Tween(gtaCard, {Size = UDim2.new(1, 0, 0,
+                expanded and 187 or 60)}, 0.22)
+            H.Tween(options, {Size = UDim2.new(1, -26, 0,
+                expanded and 108 or 0)}, 0.22)
+            if not expanded then
+                task.delay(0.23, function()
+                    if not expanded and options.Parent then options.Visible = false end
+                end)
+            end
         end)
+        H.AddEntry(gtaCard, "GTA VI Cinematic TP Spy Mosquito", "All",
+            false, "GTA VI Cinematic")
     end
-    H.Bind(gtaArrowButton.MouseButton1Click, function()
-        local expanded = gtaCard.Size.Y.Offset <= 60
-        gtaArrowButton.Text = expanded and "▴" or "▾"
-        H.Tween(gtaCard, {Size = UDim2.new(1, 0, 0,
-            expanded and 182 or 60)}, 0.22)
-    end)
 
     H.SectionTitle("Interface")
 
@@ -7582,7 +7642,7 @@ task.defer(function()
 end)
 
 --==================================================
--- V134 CUSTOM CHAT BUBBLE APPEARANCE
+-- V135 CUSTOM CHAT BUBBLE APPEARANCE
 --==================================================
 -- BubbleChatConfiguration controls the native text bubble shape.
 -- Roblox may restrict the built-in voice microphone; the badge below
@@ -7668,13 +7728,13 @@ _G.KHASTIFY_HUB_CLEANUP = function()
 end
 
 print("====================================")
-print("KHASTIFY'S UNIVERSAL HUB V134")
+print("KHASTIFY'S UNIVERSAL HUB V135")
 print("FRIENDS FILTER / INVISIBLE VISUAL UPDATE")
 print("FAVORITES SYSTEM ADDED")
 print("CHARMS ESP ADDED")
 print("SKELETON ESP ADDED")
 print("THROUGH-WALL ESP ENABLED")
-print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V134")
+print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V135")
 print("V53 MOVEMENT LAYOUT PRESERVED")
 print("CAMERA NAMETAGS SIZE 16")
 print("SPY SYSTEM PRESERVED")
