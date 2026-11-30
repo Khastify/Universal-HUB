@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V128
+    KHASTIFY'S UNIVERSAL HUB V129
 
     NEW:
     - Favorites category
@@ -735,7 +735,7 @@ function H.Dash()
 end
 
 --==================================================
--- INVISIBLE V128 - INDEPENDENT CLIENT-SIDE AVATAR
+-- INVISIBLE V129 - INDEPENDENT CLIENT-SIDE AVATAR
 --==================================================
 
 local OFFSET = 11.5
@@ -2549,7 +2549,7 @@ H.Corner(Window, 17)
 H.Stroke(Window, C.border)
 
 --==================================================
--- V128: LOW-OVERHEAD TOPOGRAPHIC BACKGROUND
+-- V129: LOW-OVERHEAD TOPOGRAPHIC BACKGROUND
 -- Adapted from the supplied Python height-field / marching-squares
 -- concept. Pooled UI segments; no per-frame Instance allocation.
 --==================================================
@@ -2797,7 +2797,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v128", 11, C.muted
+    Sidebar, "universal hub v129", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -4039,7 +4039,7 @@ Sections.Commands = function()
                     H.StopFly()
                 end
             else
-                -- Invisible V128 flies using the independent visual rig.
+                -- Invisible V129 flies using the independent visual rig.
                 H.StopFly()
             end
 
@@ -4274,6 +4274,134 @@ function H.ClearProfileHighlight()
     ProfileHighlightedId = nil
 end
 
+--==================================================
+-- V129 GTA-STYLE LONG-DISTANCE TELEPORT TRANSITION
+--==================================================
+-- Visual homage to the supplied character-switch reference. The reference
+-- video's original soundtrack cannot be embedded in a Luau source file.
+-- Upload licensed/owned sounds and set the optional asset IDs below.
+local GTA_AUDIO = {
+    lift = "", -- rbxassetid://YOUR_UPLOADED_SOUND_ID
+    travel = "",
+    arrival = ""
+}
+local GTAActive = false
+local GTACameraTween
+local GTAEffectObjects = {}
+
+local function GTACleanupVisuals()
+    if GTACameraTween then
+        pcall(function() GTACameraTween:Cancel() end)
+        GTACameraTween = nil
+    end
+    for _, obj in ipairs(GTAEffectObjects) do
+        pcall(function() obj:Destroy() end)
+    end
+    table.clear(GTAEffectObjects)
+end
+
+local function GTASound(id, volume, speed)
+    if type(id) ~= "string" or not id:match("^rbxassetid://%d+$") then return end
+    local sound = Instance.new("Sound")
+    sound.Name = "KHASTIFY_GTA_TeleportSound"
+    sound.SoundId = id
+    sound.Volume = volume or 0.6
+    sound.PlaybackSpeed = speed or 1
+    sound.Parent = game:GetService("SoundService")
+    table.insert(GTAEffectObjects, sound)
+    sound:Play()
+end
+
+local function GTATweenCamera(camera, goal, seconds)
+    GTACameraTween = TweenService:Create(camera,
+        TweenInfo.new(seconds, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut),
+        {CFrame = goal})
+    GTACameraTween:Play()
+    GTACameraTween.Completed:Wait()
+    GTACameraTween = nil
+end
+
+function H.GTATeleport(character, destination, alwaysAnimate)
+    if not character or not character.Parent then return end
+    local root = character:FindFirstChild("HumanoidRootPart")
+    if not root then return end
+    local distance = (root.Position - destination.Position).Magnitude
+    -- Click TP is always available: distance controls only the effect.
+    -- Player TP always animates when the setting is enabled.
+    if not State.gtaTeleport or (not alwaysAnimate and distance <= 200) then
+        character:PivotTo(destination)
+        return
+    end
+    if GTAActive then
+        -- Never swallow a teleport while another transition is running.
+        character:PivotTo(destination)
+        return
+    end
+    GTAActive = true
+    task.spawn(function()
+        local camera = workspace.CurrentCamera
+        if not camera then
+            character:PivotTo(destination)
+            GTAActive = false
+            return
+        end
+        local previousType = camera.CameraType
+        local previousSubject = camera.CameraSubject
+        local previousFov = camera.FieldOfView
+        local original = root.Position
+        local target = destination.Position
+        local height = math.clamp(distance * 0.35, 160, 520)
+        local blur = Instance.new("BlurEffect")
+        blur.Name = "KHASTIFY_GTA_Blur"
+        blur.Size = 0
+        blur.Parent = Lighting
+        table.insert(GTAEffectObjects, blur)
+        local color = Instance.new("ColorCorrectionEffect")
+        color.Name = "KHASTIFY_GTA_Color"
+        color.Contrast = 0.05
+        color.Saturation = -0.08
+        color.Parent = Lighting
+        table.insert(GTAEffectObjects, color)
+        local function lookDown(position, altitude)
+            local eye = position + Vector3.new(0, altitude, 0)
+            return CFrame.lookAt(eye, position, Vector3.new(0, 0, -1))
+        end
+        local ok, err = pcall(function()
+            camera.CameraType = Enum.CameraType.Scriptable
+            GTASound(GTA_AUDIO.lift, 0.7)
+            local blurUp = TweenService:Create(blur, TweenInfo.new(0.75), {Size = 10})
+            blurUp:Play()
+            GTATweenCamera(camera, lookDown(original, height), 0.95)
+            if not Alive or not character.Parent then return end
+            GTASound(GTA_AUDIO.travel, 0.55)
+            local mid = (original + target) * 0.5
+            GTATweenCamera(camera, lookDown(mid, height * 1.22), 0.42)
+            if not Alive or not character.Parent then return end
+            character:PivotTo(destination)
+            GTATweenCamera(camera, lookDown(target, height), 0.4)
+            GTASound(GTA_AUDIO.arrival, 0.7)
+            local blurDown = TweenService:Create(blur, TweenInfo.new(0.65), {Size = 0})
+            blurDown:Play()
+            GTATweenCamera(camera,
+                CFrame.lookAt(target + Vector3.new(0, 8, 16), target + Vector3.new(0, 2, 0)),
+                0.65)
+        end)
+        if not ok then
+            warn("[KHASTIFY] GTA teleport transition:", err)
+            -- A camera or tween error must never prevent the teleport.
+            if character.Parent then character:PivotTo(destination) end
+        end
+        if camera and camera.Parent then
+            camera.CameraType = previousType
+            camera.CameraSubject = previousSubject
+            camera.FieldOfView = previousFov
+        end
+        GTACleanupVisuals()
+        GTAActive = false
+    end)
+end
+
+
 function H.OpenPlayerProfile(player)
     H.CloseProfile()
     if not player or not player.Parent then return end
@@ -4364,122 +4492,6 @@ function H.OpenPlayerProfile(player)
         statLabels[i]=number
     end
 
---==================================================
--- V128 GTA-STYLE LONG-DISTANCE TELEPORT TRANSITION
---==================================================
--- Visual homage to the supplied character-switch reference. The reference
--- video's original soundtrack cannot be embedded in a Luau source file.
--- Upload licensed/owned sounds and set the optional asset IDs below.
-local GTA_AUDIO = {
-    lift = "", -- rbxassetid://YOUR_UPLOADED_SOUND_ID
-    travel = "",
-    arrival = ""
-}
-local GTAActive = false
-local GTACameraTween
-local GTAEffectObjects = {}
-
-local function GTACleanupVisuals()
-    if GTACameraTween then
-        pcall(function() GTACameraTween:Cancel() end)
-        GTACameraTween = nil
-    end
-    for _, obj in ipairs(GTAEffectObjects) do
-        pcall(function() obj:Destroy() end)
-    end
-    table.clear(GTAEffectObjects)
-end
-
-local function GTASound(id, volume, speed)
-    if type(id) ~= "string" or not id:match("^rbxassetid://%d+$") then return end
-    local sound = Instance.new("Sound")
-    sound.Name = "KHASTIFY_GTA_TeleportSound"
-    sound.SoundId = id
-    sound.Volume = volume or 0.6
-    sound.PlaybackSpeed = speed or 1
-    sound.Parent = game:GetService("SoundService")
-    table.insert(GTAEffectObjects, sound)
-    sound:Play()
-end
-
-local function GTATweenCamera(camera, goal, seconds)
-    GTACameraTween = TweenService:Create(camera,
-        TweenInfo.new(seconds, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut),
-        {CFrame = goal})
-    GTACameraTween:Play()
-    GTACameraTween.Completed:Wait()
-    GTACameraTween = nil
-end
-
-function H.GTATeleport(character, destination)
-    if not character or not character.Parent then return end
-    local root = character:FindFirstChild("HumanoidRootPart")
-    if not root then return end
-    local distance = (root.Position - destination.Position).Magnitude
-    if not State.gtaTeleport or distance <= 200 or GTAActive then
-        character:PivotTo(destination)
-        return
-    end
-    GTAActive = true
-    task.spawn(function()
-        local camera = workspace.CurrentCamera
-        if not camera then
-            character:PivotTo(destination)
-            GTAActive = false
-            return
-        end
-        local previousType = camera.CameraType
-        local previousSubject = camera.CameraSubject
-        local previousFov = camera.FieldOfView
-        local original = root.Position
-        local target = destination.Position
-        local height = math.clamp(distance * 0.35, 160, 520)
-        local blur = Instance.new("BlurEffect")
-        blur.Name = "KHASTIFY_GTA_Blur"
-        blur.Size = 0
-        blur.Parent = Lighting
-        table.insert(GTAEffectObjects, blur)
-        local color = Instance.new("ColorCorrectionEffect")
-        color.Name = "KHASTIFY_GTA_Color"
-        color.Contrast = 0.05
-        color.Saturation = -0.08
-        color.Parent = Lighting
-        table.insert(GTAEffectObjects, color)
-        local function lookDown(position, altitude)
-            local eye = position + Vector3.new(0, altitude, 0)
-            return CFrame.lookAt(eye, position, Vector3.new(0, 0, -1))
-        end
-        local ok, err = pcall(function()
-            camera.CameraType = Enum.CameraType.Scriptable
-            GTASound(GTA_AUDIO.lift, 0.7)
-            local blurUp = TweenService:Create(blur, TweenInfo.new(0.75), {Size = 10})
-            blurUp:Play()
-            GTATweenCamera(camera, lookDown(original, height), 0.95)
-            if not Alive or not character.Parent then return end
-            GTASound(GTA_AUDIO.travel, 0.55)
-            local mid = (original + target) * 0.5
-            GTATweenCamera(camera, lookDown(mid, height * 1.22), 0.42)
-            if not Alive or not character.Parent then return end
-            character:PivotTo(destination)
-            GTATweenCamera(camera, lookDown(target, height), 0.4)
-            GTASound(GTA_AUDIO.arrival, 0.7)
-            local blurDown = TweenService:Create(blur, TweenInfo.new(0.65), {Size = 0})
-            blurDown:Play()
-            GTATweenCamera(camera,
-                CFrame.lookAt(target + Vector3.new(0, 8, 16), target + Vector3.new(0, 2, 0)),
-                0.65)
-        end)
-        if not ok then warn("[KHASTIFY] GTA teleport transition:", err) end
-        if camera and camera.Parent then
-            camera.CameraType = previousType
-            camera.CameraSubject = previousSubject
-            camera.FieldOfView = previousFov
-        end
-        GTACleanupVisuals()
-        GTAActive = false
-    end)
-end
-
     local labels = {"Spy", "TP", "Highlight", "Add Friend", "Copy Profile Link", "Mosquito"}
     local buttons = {}
     for i, label in ipairs(labels) do
@@ -4503,7 +4515,7 @@ end
         if target and character then
             if Spy.active then H.StopSpy() end
             if State.invisible then State.invisible = false; H.SetInvisible(false) end
-            H.GTATeleport(character, target.CFrame * CFrame.new(3,0,0))
+            H.GTATeleport(character, target.CFrame * CFrame.new(3,0,0), true)
         end
     end)
     H.Bind(buttons[3].MouseButton1Click, function()
@@ -7415,7 +7427,7 @@ task.defer(function()
 end)
 
 --==================================================
--- V128 CUSTOM CHAT BUBBLE APPEARANCE
+-- V129 CUSTOM CHAT BUBBLE APPEARANCE
 --==================================================
 -- BubbleChatConfiguration controls the native text bubble shape.
 -- Roblox may restrict the built-in voice microphone; the badge below
@@ -7500,13 +7512,13 @@ _G.KHASTIFY_HUB_CLEANUP = function()
 end
 
 print("====================================")
-print("KHASTIFY'S UNIVERSAL HUB V128")
+print("KHASTIFY'S UNIVERSAL HUB V129")
 print("FRIENDS FILTER / INVISIBLE VISUAL UPDATE")
 print("FAVORITES SYSTEM ADDED")
 print("CHARMS ESP ADDED")
 print("SKELETON ESP ADDED")
 print("THROUGH-WALL ESP ENABLED")
-print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V128")
+print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V129")
 print("V53 MOVEMENT LAYOUT PRESERVED")
 print("CAMERA NAMETAGS SIZE 16")
 print("SPY SYSTEM PRESERVED")
