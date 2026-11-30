@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V139
+    KHASTIFY'S UNIVERSAL HUB V140
 
     NEW:
     - Favorites category
@@ -2812,7 +2812,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v139", 11, C.muted
+    Sidebar, "universal hub v140", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -6715,9 +6715,45 @@ end
 -- Restore each enabled 3D asset independently.  One slow catalog request
 -- must not block the other accessories from appearing on the avatar.
 -- The actual mesh, attachment weld, and saved offsets are unchanged.
--- V139: A new character invalidates all previous attachment bookkeeping.
+-- V140: A new character invalidates all previous attachment bookkeeping.
 -- Keep enabled preferences untouched; only clear references to the old rig.
 local LarpRestoreGeneration = 0
+local LarpDeathSnapshot = nil
+local LarpDeathConnection = nil
+
+local function LarpCaptureDeath(character)
+    if not Alive or LP.Character ~= character then return end
+    local snapshot = {}
+    for _, item in ipairs(LarpItems) do
+        if item.enabled then snapshot[item] = true end
+        -- Remove only local attachments. Do not change item.enabled or save
+        -- settings: these are the desired loadout for the next character.
+        LarpRestoreBodyPart(item)
+        if item.instance then
+            pcall(function() item.instance:Destroy() end)
+            item.instance = nil
+        end
+        item._adjustedInstance = nil
+        item._restoreCharacter = nil
+        item._restoreBusy = false
+    end
+    LarpDeathSnapshot = snapshot
+    LarpRestoreGeneration += 1
+end
+
+local function LarpBindDeath(character)
+    if LarpDeathConnection then
+        LarpDeathConnection:Disconnect()
+        LarpDeathConnection = nil
+    end
+    local humanoid = character:FindFirstChildOfClass("Humanoid")
+        or character:WaitForChild("Humanoid", 10)
+    if not humanoid or not Alive or LP.Character ~= character then return end
+    LarpDeathConnection = humanoid.Died:Connect(function()
+        LarpCaptureDeath(character)
+    end)
+end
+
 local function LarpPrepareCharacter(character)
     if not character or LarpCharacter() ~= character then return end
     LarpRestoreGeneration += 1
@@ -6786,6 +6822,7 @@ task.defer(function()
     local character = LP.Character or LP.CharacterAdded:Wait()
     if not Alive then return end
     H.LarpRestoreFast(character)
+    task.spawn(function() LarpBindDeath(character) end)
 end)
 
 Sections.Larp = function()
@@ -7626,69 +7663,59 @@ H.Bind(LP.CharacterAdded, function(c)
         end
     end
 
-    -- V139: discard the previous character's attachment/busy state first.
+    -- V140: on respawn, rebuild the exact loadout saved at death.
+    -- The normal startup path remains unchanged when there was no death.
     if Alive and LP.Character == c then
         LarpPrepareCharacter(c)
     end
+    local deathSnapshot = LarpDeathSnapshot
+    LarpDeathSnapshot = nil
+    -- Start as soon as the new humanoid exists, just like startup.
+    H.LarpRestoreFast(c)
 
-    -- V139: begin LARP restoration immediately, without waiting for the
-    -- unrelated respawn movement/camera cleanup below.
-    if Alive and LP.Character == c then
-        H.LarpRestoreFast(c)
-    end
-
-    -- V139: Roblox may replace body meshes/accessories while applying the
-    -- avatar description. Reapply after appearance completion as well.
     task.spawn(function()
         if not Alive or LP.Character ~= c then return end
-        local appearanceReady = false
-        local appearanceConnection
-        appearanceConnection = LP.CharacterAppearanceLoaded:Connect(function(loaded)
-            if loaded == c then
-                appearanceReady = true
+        -- Wait for Roblox to finish replacing the avatar's default appearance
+        -- so newly applied local attachments aren't immediately overwritten.
+        if not LP:HasAppearanceLoaded() then
+            local deadline = os.clock() + 12
+            while Alive and LP.Character == c and not LP:HasAppearanceLoaded()
+                and os.clock() < deadline do
+                task.wait(0.1)
             end
-        end)
-        if LP:HasAppearanceLoaded() then appearanceReady = true end
-        local deadline = os.clock() + 12
-        while Alive and LP.Character == c and not appearanceReady
-            and os.clock() < deadline do
-            task.wait(0.1)
-            if LP:HasAppearanceLoaded() then appearanceReady = true end
         end
-        appearanceConnection:Disconnect()
-        if Alive and LP.Character == c then
-            -- Body overlays must be recreated if the appearance pipeline
-            -- replaced the original limb mesh/part during spawning.
+        if not Alive or LP.Character ~= c then return end
+
+        -- Force a genuine off -> on attachment lifecycle without touching
+        -- persistent enabled flags, UI state, or the saved loadout.
+        if deathSnapshot then
+            for item in pairs(deathSnapshot) do
+                if item.enabled then
+                    LarpRestoreBodyPart(item)
+                    if item.instance then
+                        pcall(function() item.instance:Destroy() end)
+                        item.instance = nil
+                    end
+                    item._adjustedInstance = nil
+                    item._restoreCharacter = nil
+                    item._restoreBusy = false
+                end
+            end
+        else
+            -- Preserve existing body overlay refresh on non-death spawns.
             for _, item in ipairs(LarpItems) do
                 if item.enabled and LarpBodyPartTypes[item.assetTypeId] then
                     LarpRestoreBodyPart(item)
                 end
             end
-            -- A fresh pass only for body overlays, which avatar appearance
-            -- loading can replace. Accessories already attached are reused.
-            for _, item in ipairs(LarpItems) do
-                if item.enabled and LarpBodyPartTypes[item.assetTypeId] then
-                    item._restoreCharacter = nil
-                end
-            end
-            H.LarpRestoreFast(c)
-            task.delay(0.8, function()
-                if not Alive or LP.Character ~= c then return end
-                for _, item in ipairs(LarpItems) do
-                    if item.enabled then
-                        if LarpBodyPartTypes[item.assetTypeId] then
-                            if item._bodyCharacter ~= c or not item._bodyChanges then
-                                item._restoreCharacter = nil
-                            end
-                        elseif not item.instance or item.instance.Parent ~= c then
-                            item._restoreCharacter = nil
-                        end
-                    end
-                end
-                H.LarpRestoreFast(c)
-            end)
         end
+        H.LarpRestoreFast(c)
+        -- One verification pass, only for items still missing.
+        task.delay(0.8, function()
+            if Alive and LP.Character == c then H.LarpRestoreFast(c) end
+        end)
     end)
+    task.spawn(function() LarpBindDeath(c) end)
 
     task.wait(0.3)
 
@@ -7836,7 +7863,7 @@ _G.KHASTIFY_HUB_CLEANUP = function()
 end
 
 print("====================================")
-print("KHASTIFY'S UNIVERSAL HUB V139")
+print("KHASTIFY'S UNIVERSAL HUB V140")
 print("FRIENDS FILTER / INVISIBLE VISUAL UPDATE")
 print("FAVORITES SYSTEM ADDED")
 print("CHARMS ESP ADDED")
