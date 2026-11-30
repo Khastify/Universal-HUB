@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V80
+    KHASTIFY'S UNIVERSAL HUB V82
 
     NEW:
     - Favorites category
@@ -670,10 +670,10 @@ function H.Dash()
 end
 
 --==================================================
--- INVISIBLE V80 - INDEPENDENT CLIENT-SIDE AVATAR
+-- INVISIBLE V82 - INDEPENDENT CLIENT-SIDE AVATAR
 --==================================================
 
-local OFFSET = 35
+local OFFSET = 11.5
 local InvisibleActive = false
 local VisualAvatar
 local VisualRoot
@@ -1103,10 +1103,12 @@ function H.UpdateInvisible()
         return
     end
 
-    -- Keep the real avatar fixed underground, independently of the visual.
-    local target = InvisibleSavedPivot
-        and (InvisibleSavedPivot + Vector3.new(0, -OFFSET, 0))
-    if target and (realCharacter:GetPivot().Position - target.Position).Magnitude > 0.05 then
+    -- Follow the simulated avatar underground, rather than remaining at
+    -- the activation point. Keep the real avatar's horizontal location
+    -- close to the visual avatar for proximity-based chat.
+    local visualPivot = VisualAvatar:GetPivot()
+    local target = visualPivot + Vector3.new(0, -OFFSET, 0)
+    if (realCharacter:GetPivot().Position - target.Position).Magnitude > 0.05 then
         realCharacter:PivotTo(target)
     end
     if not realRoot.Anchored then realRoot.Anchored = true end
@@ -2379,7 +2381,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v80", 11, C.muted
+    Sidebar, "universal hub v82", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -3606,7 +3608,7 @@ Sections.Commands = function()
                     H.StopFly()
                 end
             else
-                -- Invisible V80 flies using the independent visual rig.
+                -- Invisible V82 flies using the independent visual rig.
                 H.StopFly()
             end
 
@@ -5698,13 +5700,13 @@ _G.KHASTIFY_HUB_CLEANUP = function()
 end
 
 print("====================================")
-print("KHASTIFY'S UNIVERSAL HUB V80")
+print("KHASTIFY'S UNIVERSAL HUB V82")
 print("FRIENDS FILTER / INVISIBLE VISUAL UPDATE")
 print("FAVORITES SYSTEM ADDED")
 print("CHARMS ESP ADDED")
 print("SKELETON ESP ADDED")
 print("THROUGH-WALL ESP ENABLED")
-print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V80")
+print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V82")
 print("V53 MOVEMENT LAYOUT PRESERVED")
 print("CAMERA NAMETAGS SIZE 16")
 print("SPY SYSTEM PRESERVED")
