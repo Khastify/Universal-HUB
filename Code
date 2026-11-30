@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V70
+    KHASTIFY'S UNIVERSAL HUB V71
 
     NEW:
     - Favorites category
@@ -1385,8 +1385,8 @@ end)
 
 local NametagSystem = {
     enabled = true,
-    maxDistance = 100,
-    startDistance = 50, -- Native nametags are used closer than this.
+    maxDistance = math.huge,
+    startDistance = 0, -- V71: camera-referenced usernames at any distance.
     textSize = 16,
     tags = {},
     originalDisplays = {},
@@ -1440,7 +1440,7 @@ function H.CreateNametag(player)
         Name = "DisplayName",
         BackgroundTransparency = 1,
         Size = UDim2.fromScale(1, 1),
-        Text = player.DisplayName,
+        Text = "@" .. player.Name,
         TextColor3 = Color3.fromRGB(255, 255, 255),
         TextStrokeColor3 = Color3.fromRGB(0, 0, 0),
         TextStrokeTransparency = 0.45,
@@ -1530,9 +1530,7 @@ function H.UpdateNametags()
             local distance =
                 (cameraPosition - data.head.Position).Magnitude
 
-            local withinRange =
-                distance >= NametagSystem.startDistance
-                and distance <= NametagSystem.maxDistance
+            local withinRange = true
 
             local alive = data.humanoid.Health > 0
 
@@ -1546,8 +1544,8 @@ function H.UpdateNametags()
                 data.gui.Enabled = shouldShow
             end
 
-            if data.label.Text ~= player.DisplayName then
-                data.label.Text = player.DisplayName
+            if data.label.Text ~= ("@" .. player.Name) then
+                data.label.Text = "@" .. player.Name
             end
 
 
@@ -2196,7 +2194,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v70", 11, C.muted
+    Sidebar, "universal hub v71", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -2315,8 +2313,8 @@ H.Bind(HeaderStopMosquito.MouseButton1Click, function()
 end)
 
 UpdateHeaderSpyButton = function()
-    HeaderStopSpy.Visible = (Active == "Players")
-    HeaderStopMosquito.Visible = (Active == "Players")
+    HeaderStopSpy.Visible = false
+    HeaderStopMosquito.Visible = false
 end
 
 --==================================================
@@ -2592,7 +2590,11 @@ function H.Filter()
 
             local categoryMatches = true
 
-            if Active == "Commands" then
+            if Active == "Players" then
+                if CurrentCategory ~= "All" then
+                    categoryMatches = entry.category == CurrentCategory
+                end
+            elseif Active == "Commands" then
                 if CurrentCategory == "Favorites" then
                     categoryMatches =
                         entry.commandName ~= nil
@@ -3588,6 +3590,97 @@ function H.ToggleMosquito(player)
     end)
 end
 
+-- V71 local-only avatar mimic. This changes only the local character appearance.
+local Mimic = {active=false, originalDescription=nil, target=nil}
+local UpdatePlayerActionButtons = function() end
+
+function H.StopMimic()
+    local hum = H.Hum()
+    if Mimic.active and hum and Mimic.originalDescription then
+        pcall(function() hum:ApplyDescription(Mimic.originalDescription) end)
+    end
+    Mimic.active=false; Mimic.target=nil; Mimic.originalDescription=nil
+    UpdatePlayerActionButtons()
+end
+
+function H.MimicPlayer(player)
+    if not player or player == LP then return end
+    local hum=H.Hum()
+    if not hum then return end
+    if Mimic.active then H.StopMimic(); hum=H.Hum(); if not hum then return end end
+    local okOriginal, original=pcall(function() return hum:GetAppliedDescription() end)
+    local okTarget, target=pcall(function() return Players:GetHumanoidDescriptionFromUserId(player.UserId) end)
+    if not okOriginal or not okTarget or not original or not target then return end
+    Mimic.originalDescription=original
+    Mimic.target=player
+    Mimic.active=true
+    pcall(function() hum:ApplyDescription(target) end)
+    UpdatePlayerActionButtons()
+end
+
+-- V71 accessory viewer. Roblox avatar/catalog endpoints provide equipped asset IDs and
+-- catalog metadata. Rolimon's RAP is attempted only for Roblox limiteds; unavailable
+-- third-party data is displayed as N/A instead of guessed.
+local AccessoryWindow
+function H.CloseAccessoryViewer()
+    if AccessoryWindow then AccessoryWindow:Destroy(); AccessoryWindow=nil end
+end
+
+function H.OpenAccessoryViewer(player)
+    H.CloseAccessoryViewer()
+    if not player or not player.Parent then return end
+    local panel=H.Create("Frame",{Name="KHASTIFY_Accessories",Size=UDim2.fromOffset(470,500),Position=UDim2.new(0.5,-235,0.5,-250),BackgroundColor3=C.bg,BorderSizePixel=0,Active=true},GUI)
+    AccessoryWindow=panel; H.Corner(panel,16); H.Stroke(panel,C.border,1)
+    local header=H.Create("Frame",{Size=UDim2.new(1,0,0,44),BackgroundColor3=C.side,BorderSizePixel=0},panel); H.Corner(header,16)
+    H.Create("Frame",{Position=UDim2.fromOffset(0,16),Size=UDim2.new(1,0,0,28),BackgroundColor3=C.side,BorderSizePixel=0},header)
+    local title=H.Label(header,"ACCESSORIES · @"..player.Name,13,C.text,true); title.Position=UDim2.fromOffset(15,0); title.Size=UDim2.new(1,-60,1,0)
+    local close=H.Create("TextButton",{Position=UDim2.new(1,-38,0,7),Size=UDim2.fromOffset(29,29),BackgroundTransparency=1,Text="×",TextColor3=C.muted,TextSize=24},header)
+    H.Bind(close.MouseButton1Click,H.CloseAccessoryViewer)
+    local list=H.Create("ScrollingFrame",{Position=UDim2.fromOffset(12,55),Size=UDim2.new(1,-24,1,-67),BackgroundTransparency=1,BorderSizePixel=0,ScrollBarThickness=3,ScrollBarImageColor3=C.purple,CanvasSize=UDim2.fromOffset(0,0)},panel)
+    local layout=H.Create("UIListLayout",{Padding=UDim.new(0,8),SortOrder=Enum.SortOrder.LayoutOrder},list)
+    local status=H.Label(list,"Loading worn items...",12,C.muted); status.Size=UDim2.new(1,-8,0,30)
+    H.Bind(layout:GetPropertyChangedSignal("AbsoluteContentSize"),function() list.CanvasSize=UDim2.fromOffset(0,layout.AbsoluteContentSize.Y+8) end)
+    task.spawn(function()
+        local function getjson(url)
+            local ok,res=pcall(function() return HttpService:JSONDecode(game:HttpGet(url)) end)
+            return ok and type(res)=="table" and res or nil
+        end
+        local avatarData=getjson("https://avatar.roblox.com/v1/users/"..player.UserId.."/avatar")
+        if not AccessoryWindow or panel~=AccessoryWindow then return end
+        if not avatarData or type(avatarData.assets)~="table" then status.Text="Accessories unavailable"; return end
+        status:Destroy()
+        if #avatarData.assets==0 then local e=H.Label(list,"No worn accessories",12,C.muted); e.Size=UDim2.new(1,0,0,30); return end
+        for i,asset in ipairs(avatarData.assets) do
+            if not AccessoryWindow or panel~=AccessoryWindow then return end
+            local aid=tonumber(asset.id)
+            local card=H.Create("Frame",{Size=UDim2.new(1,-6,0,104),BackgroundColor3=C.card,BorderSizePixel=0,LayoutOrder=i},list); H.Corner(card,9); H.Stroke(card,C.border,1)
+            local image=H.Create("ImageLabel",{Position=UDim2.fromOffset(10,10),Size=UDim2.fromOffset(82,82),BackgroundColor3=C.selected,BorderSizePixel=0,Image=aid and ("rbxthumb://type=Asset&id="..aid.."&w=150&h=150") or ""},card); H.Corner(image,8)
+            local nm=H.Label(card,asset.name or ("Asset "..tostring(aid)),12,C.text,true); nm.Position=UDim2.fromOffset(102,8); nm.Size=UDim2.new(1,-112,0,20)
+            local category=(asset.assetType and asset.assetType.name) or "Accessory"
+            local details=H.Label(card,category.."\nPrice: Loading...   Original: N/A\nCreator: Loading...\nRAP: N/A",10,C.muted)
+            details.Position=UDim2.fromOffset(102,30); details.Size=UDim2.new(1,-112,0,66); details.TextWrapped=true; details.TextYAlignment=Enum.TextYAlignment.Top
+            task.spawn(function()
+                local info=aid and getjson("https://economy.roblox.com/v2/assets/"..aid.."/details") or nil
+                if not card.Parent then return end
+                local price=info and (info.PriceInRobux or info.LowestPrice) or nil
+                local creator="N/A"
+                if info and info.Creator then creator=info.Creator.Name or info.Creator.name or "N/A" end
+                local limited=info and (info.IsLimited or info.IsLimitedUnique)
+                local rap="N/A"
+                if limited and aid then
+                    -- Rolimon's item table is the requested RAP source. The public site may
+                    -- reject executor HTTP requests, so failure intentionally remains N/A.
+                    local roli=getjson("https://www.rolimons.com/itemapi/itemdetails")
+                    local row=roli and roli.items and (roli.items[tostring(aid)] or roli.items[aid])
+                    if type(row)=="table" then rap=tostring(row[3] or row.rap or "N/A") end
+                end
+                details.Text=category.."\nPrice: "..(price and (tostring(price).." R$") or "N/A").."   Original: N/A\nCreator: "..creator.."\nRAP: "..rap
+            end)
+            if i%10==0 then task.wait() end
+        end
+    end)
+end
+
 local ProfileWindow
 local ProfileGeneration = 0
 local ProfileHighlight
@@ -3648,7 +3741,7 @@ function H.OpenPlayerProfile(player)
 
     local body = H.Create("ScrollingFrame", {Position = UDim2.fromOffset(0,43), Size = UDim2.new(1,0,1,-43), BackgroundTransparency = 1,
         BorderSizePixel = 0, ScrollBarThickness = 3, ScrollBarImageColor3 = C.purple,
-        CanvasSize = UDim2.fromOffset(0, 920)}, panel)
+        CanvasSize = UDim2.fromOffset(0, 980)}, panel)
     local avatar = H.Create("ImageLabel", {Position = UDim2.fromOffset(16,14), Size = UDim2.fromOffset(72,72), BackgroundColor3 = C.selected, Image = ""}, body)
     H.Create("UICorner", {CornerRadius = UDim.new(1, 0)}, avatar)
     local name = H.Label(body, player.DisplayName, 17, C.text, true)
@@ -3680,7 +3773,7 @@ function H.OpenPlayerProfile(player)
         statLabels[i]=number
     end
 
-    local labels = {"Spy", "TP", "Highlight", "Add Friend", "Copy Profile Link", "Mosquito"}
+    local labels = {"Spy", "TP", "Highlight", "Add Friend", "Copy Profile Link", "Mosquito", "Mimic", "Accessories"}
     local buttons = {}
     for i, label in ipairs(labels) do
         local col, row = (i-1)%2, math.floor((i-1)/2)
@@ -3726,11 +3819,13 @@ function H.OpenPlayerProfile(player)
     H.Bind(buttons[6].MouseButton1Click, function()
         H.ToggleMosquito(player)
     end)
+    H.Bind(buttons[7].MouseButton1Click, function() H.MimicPlayer(player) end)
+    H.Bind(buttons[8].MouseButton1Click, function() H.OpenAccessoryViewer(player) end)
 
     local friendsTitle = H.Label(body, "FRIENDS", 12, C.text, true)
-    friendsTitle.Position = UDim2.fromOffset(16,355); friendsTitle.Size = UDim2.new(1,-32,0,25)
+    friendsTitle.Position = UDim2.fromOffset(16,398); friendsTitle.Size = UDim2.new(1,-32,0,25)
     local friendsList = H.Create("Frame", {
-        Position=UDim2.fromOffset(16,387), Size=UDim2.new(1,-32,0,500),
+        Position=UDim2.fromOffset(16,430), Size=UDim2.new(1,-32,0,500),
         BackgroundTransparency=1
     },body)
     local friendsStatus = H.Label(friendsList, "Loading friends...", 11, C.muted)
@@ -3842,7 +3937,7 @@ function H.OpenPlayerProfile(player)
             if i%12==0 then task.wait() end
         end
         friendsList.Size=UDim2.new(1,-32,0,math.ceil(#allFriends/columns)*tileHeight+8)
-        body.CanvasSize=UDim2.fromOffset(0,387+math.ceil(#allFriends/columns)*tileHeight+20)
+        body.CanvasSize=UDim2.fromOffset(0,430+math.ceil(#allFriends/columns)*tileHeight+20)
     end)
 end
 
@@ -4044,6 +4139,9 @@ function H.MakePlayerCard(player, order)
         player.DisplayName .. " " .. player.Name,
         "All"
     )
+    if player:IsFriendsWith(LP.UserId) then
+        H.AddEntry(card, player.DisplayName .. " " .. player.Name, "Friends")
+    end
 
     UpdateSpyButtons()
 end
@@ -4076,6 +4174,7 @@ end
 
 Sections.Players = function()
     H.AddCategory("All")
+    H.AddCategory("Friends")
     PlayerGeneration += 1
     H.ClearPlayerCards()
 
@@ -4087,16 +4186,30 @@ Sections.Players = function()
         return a.Name:lower() < b.Name:lower()
     end)
 
+    local controls=H.Create("Frame",{Size=UDim2.new(1,0,0,36),BackgroundTransparency=1,LayoutOrder=-2},List)
+    local controlDefs={{"Stop Mosquito",H.StopMosquito},{"Stop Spy",H.StopSpy},{"Restore Outfit",H.StopMimic}}
+    for i,def in ipairs(controlDefs) do
+        local b=H.Create("TextButton",{Position=UDim2.new((i-1)/3,(i-1)*3,0,0),Size=UDim2.new(1/3,-6,0,32),BackgroundColor3=C.selected,BorderSizePixel=0,Text=def[1],TextColor3=C.text,Font=Enum.Font.GothamBold,TextSize=10,AutoButtonColor=false},controls)
+        H.Corner(b,7); H.Bind(b.MouseButton1Click,def[2])
+    end
     PlayerCountLabel = H.Label(List, "", 12, C.muted)
     PlayerCountLabel.Size = UDim2.new(1, 0, 0, 27)
-    PlayerCountLabel.LayoutOrder = 0
+    PlayerCountLabel.LayoutOrder = -1
 
     for i, player in ipairs(sorted) do
         H.MakePlayerCard(player, i)
     end
     H.UpdatePlayerCount()
+    local friendCount=0
+    for _,player in ipairs(sorted) do if player:IsFriendsWith(LP.UserId) then friendCount+=1 end end
+    if friendCount==0 then
+        local empty=H.Label(List,"No friends in current server",12,C.muted)
+        empty.Size=UDim2.new(1,0,0,34); empty.LayoutOrder=10000
+        H.AddEntry(empty,"","Friends")
+    end
     H.Filter()
     UpdateSpyButtons()
+    UpdatePlayerActionButtons()
 end
 
 function H.RefreshPlayers()
@@ -5444,6 +5557,8 @@ end)
 
 _G.KHASTIFY_HUB_CLEANUP = function()
     H.StopMosquito()
+    H.StopMimic()
+    H.CloseAccessoryViewer()
     Alive = false
     PlayerGeneration += 1
 
@@ -5494,7 +5609,8 @@ _G.KHASTIFY_HUB_CLEANUP = function()
 end
 
 print("====================================")
-print("KHASTIFY'S UNIVERSAL HUB V70")
+print("KHASTIFY'S UNIVERSAL HUB V71")
+print("ACCESSORY VIEWER / FRIENDS FILTER / MIMIC ADDED")
 print("FAVORITES SYSTEM ADDED")
 print("CHARMS ESP ADDED")
 print("SKELETON ESP ADDED")
