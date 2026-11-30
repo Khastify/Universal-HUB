@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V83
+    KHASTIFY'S UNIVERSAL HUB V84
 
     NEW:
     - Favorites category
@@ -670,7 +670,7 @@ function H.Dash()
 end
 
 --==================================================
--- INVISIBLE V83 - INDEPENDENT CLIENT-SIDE AVATAR
+-- INVISIBLE V84 - INDEPENDENT CLIENT-SIDE AVATAR
 --==================================================
 
 local OFFSET = 11.5
@@ -1052,7 +1052,9 @@ function H.SetInvisible(enabled)
     character:PivotTo(InvisibleSavedPivot + Vector3.new(0, -OFFSET, 0))
     root.AssemblyLinearVelocity = Vector3.zero
     root.AssemblyAngularVelocity = Vector3.zero
-    root.Anchored = true
+    -- Legacy-style underground body: keep its physics assembly unanchored.
+    -- The visual avatar remains a separate, fully animated physics rig.
+    root.Anchored = false
     humanoid.AutoRotate = false
 
     local ok, controls = pcall(function()
@@ -1108,7 +1110,9 @@ function H.UpdateInvisible()
     -- close to the visual avatar for proximity-based chat.
     local visualPivot = VisualAvatar:GetPivot()
     local target = visualPivot + Vector3.new(0, -OFFSET, 0)
-    if not realRoot.Anchored then realRoot.Anchored = true end
+    -- Legacy underground positioning: move the actual character assembly,
+    -- rather than pinning it in place with an anchored root.
+    if realRoot.Anchored then realRoot.Anchored = false end
     if (realCharacter:GetPivot().Position - target.Position).Magnitude > 0.05 then
         realCharacter:PivotTo(target)
     end
@@ -2399,7 +2403,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v83", 11, C.muted
+    Sidebar, "universal hub v84", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -3626,7 +3630,7 @@ Sections.Commands = function()
                     H.StopFly()
                 end
             else
-                -- Invisible V83 flies using the independent visual rig.
+                -- Invisible V84 flies using the independent visual rig.
                 H.StopFly()
             end
 
@@ -5718,13 +5722,13 @@ _G.KHASTIFY_HUB_CLEANUP = function()
 end
 
 print("====================================")
-print("KHASTIFY'S UNIVERSAL HUB V83")
+print("KHASTIFY'S UNIVERSAL HUB V84")
 print("FRIENDS FILTER / INVISIBLE VISUAL UPDATE")
 print("FAVORITES SYSTEM ADDED")
 print("CHARMS ESP ADDED")
 print("SKELETON ESP ADDED")
 print("THROUGH-WALL ESP ENABLED")
-print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V83")
+print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V84")
 print("V53 MOVEMENT LAYOUT PRESERVED")
 print("CAMERA NAMETAGS SIZE 16")
 print("SPY SYSTEM PRESERVED")
