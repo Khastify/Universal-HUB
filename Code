@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V106
+    KHASTIFY'S UNIVERSAL HUB V107
 
     NEW:
     - Favorites category
@@ -688,7 +688,7 @@ function H.Dash()
 end
 
 --==================================================
--- INVISIBLE V106 - INDEPENDENT CLIENT-SIDE AVATAR
+-- INVISIBLE V107 - INDEPENDENT CLIENT-SIDE AVATAR
 --==================================================
 
 local OFFSET = 11.5
@@ -2475,7 +2475,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v106", 11, C.muted
+    Sidebar, "universal hub v107", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -3715,7 +3715,7 @@ Sections.Commands = function()
                     H.StopFly()
                 end
             else
-                -- Invisible V106 flies using the independent visual rig.
+                -- Invisible V107 flies using the independent visual rig.
                 H.StopFly()
             end
 
@@ -4376,13 +4376,11 @@ function H.MakePlayerCard(player, order)
     PlayerCards[player.UserId] = data
 
     H.Bind(click.MouseButton1Click, function()
-        ExpandedPlayer =
-            ExpandedPlayer == player.UserId
-            and nil
-            or player.UserId
-
+        -- Use the actual card state, so a second click always closes it.
+        local shouldOpen = not data.expanded
+        ExpandedPlayer = shouldOpen and player.UserId or nil
         for id, entry in pairs(PlayerCards) do
-            entry.expand(id == ExpandedPlayer)
+            entry.expand(shouldOpen and id == player.UserId)
         end
     end)
 
@@ -5229,6 +5227,76 @@ local function LarpLoadBodyPart(item)
     if not category or category == "Face" then
         return false, "Unsupported body-part type"
     end
+    -- First try Roblox's own avatar construction pipeline. It resolves
+    -- package meshes, textures, and multi-segment R15 geometry in the
+    -- same way as an equipped avatar, instead of guessing from raw assets.
+    local humanoid = character:FindFirstChildOfClass("Humanoid")
+    if humanoid then
+        local okDescription, description = pcall(function()
+            return humanoid:GetAppliedDescription()
+        end)
+        if okDescription and description then
+            local property = ({
+                Head = "Head", Torso = "Torso",
+                ["Right Arm"] = "RightArm", ["Left Arm"] = "LeftArm",
+                ["Right Leg"] = "RightLeg", ["Left Leg"] = "LeftLeg"
+            })[category]
+            if property then
+                local built, model = pcall(function()
+                    description[property] = item.id
+                    return Players:CreateHumanoidModelFromDescription(
+                        description, humanoid.RigType
+                    )
+                end)
+                if built and model then
+                    local changes = {}
+                    for _, name in ipairs(LarpBodyPartNames[category] or {}) do
+                        local target = character:FindFirstChild(name)
+                        local source = model:FindFirstChild(name)
+                        if target and source and target:IsA("BasePart")
+                            and source:IsA("BasePart") then
+                            local overlay = source:Clone()
+                            overlay.Name = "KHASTIFY_LocalBodyPreview_" .. name
+                            overlay:ClearAllChildren()
+                            -- Preserve the builder's exact MeshId, TextureID,
+                            -- SurfaceAppearance and geometry where available.
+                            for _, child in ipairs(source:GetChildren()) do
+                                if child:IsA("SpecialMesh")
+                                    or child:IsA("SurfaceAppearance") then
+                                    child:Clone().Parent = overlay
+                                end
+                            end
+                            overlay.Anchored = false
+                            overlay.CanCollide = false
+                            overlay.CanTouch = false
+                            overlay.CanQuery = false
+                            overlay.Massless = true
+                            overlay.CFrame = target.CFrame
+                            overlay.LocalTransparencyModifier = 0
+                            overlay.Transparency = 0
+                            overlay.Parent = character
+                            local weld = Instance.new("WeldConstraint")
+                            weld.Part0 = target
+                            weld.Part1 = overlay
+                            weld.Parent = overlay
+                            table.insert(changes, {
+                                part = target, overlay = overlay,
+                                transparency = target.LocalTransparencyModifier
+                            })
+                            target.LocalTransparencyModifier = 1
+                        end
+                    end
+                    model:Destroy()
+                    if #changes > 0 then
+                        item._bodyCharacter = character
+                        item._bodyChanges = changes
+                        return true
+                    end
+                end
+            end
+        end
+    end
+
     local assets
     local ok, result = pcall(function()
         return game:GetObjects("rbxassetid://" .. tostring(item.id))
@@ -6756,13 +6824,13 @@ _G.KHASTIFY_HUB_CLEANUP = function()
 end
 
 print("====================================")
-print("KHASTIFY'S UNIVERSAL HUB V106")
+print("KHASTIFY'S UNIVERSAL HUB V107")
 print("FRIENDS FILTER / INVISIBLE VISUAL UPDATE")
 print("FAVORITES SYSTEM ADDED")
 print("CHARMS ESP ADDED")
 print("SKELETON ESP ADDED")
 print("THROUGH-WALL ESP ENABLED")
-print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V106")
+print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V107")
 print("V53 MOVEMENT LAYOUT PRESERVED")
 print("CAMERA NAMETAGS SIZE 16")
 print("SPY SYSTEM PRESERVED")
