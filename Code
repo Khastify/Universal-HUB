@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V120
+    KHASTIFY'S UNIVERSAL HUB V121
 
     NEW:
     - Favorites category
@@ -87,9 +87,19 @@ function H.Create(class, props, parent)
             elseif alpha <= 0.081 then
                 obj.BackgroundTransparency = 0.15
             end
-            -- Buttons use 8% transparency, independently of card surfaces.
+            -- Main hub buttons use 8%; profile popup buttons and cards
+            -- match the 15%-transparent feature boxes on the main UI.
             if class == "TextButton" or class == "ImageButton" then
-                obj.BackgroundTransparency = 0.08
+                local inProfile = false
+                local owner = parent
+                while owner do
+                    if owner.Name == "KHASTIFY_PlayerProfile" then
+                        inProfile = true
+                        break
+                    end
+                    owner = owner.Parent
+                end
+                obj.BackgroundTransparency = inProfile and 0.15 or 0.08
             end
         end
     end
@@ -720,7 +730,7 @@ function H.Dash()
 end
 
 --==================================================
--- INVISIBLE V120 - INDEPENDENT CLIENT-SIDE AVATAR
+-- INVISIBLE V121 - INDEPENDENT CLIENT-SIDE AVATAR
 --==================================================
 
 local OFFSET = 11.5
@@ -2519,7 +2529,7 @@ H.Corner(Window, 17)
 H.Stroke(Window, C.border)
 
 --==================================================
--- V120: LOW-OVERHEAD TOPOGRAPHIC BACKGROUND
+-- V121: LOW-OVERHEAD TOPOGRAPHIC BACKGROUND
 -- Adapted from the supplied Python height-field / marching-squares
 -- concept. Pooled UI segments; no per-frame Instance allocation.
 --==================================================
@@ -2765,7 +2775,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v120", 11, C.muted
+    Sidebar, "universal hub v121", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -4007,7 +4017,7 @@ Sections.Commands = function()
                     H.StopFly()
                 end
             else
-                -- Invisible V120 flies using the independent visual rig.
+                -- Invisible V121 flies using the independent visual rig.
                 H.StopFly()
             end
 
@@ -4253,6 +4263,8 @@ function H.OpenPlayerProfile(player)
         ClipsDescendants = true, Active = true, ZIndex = 2
     }, GUI)
     ProfileWindow = panel
+    -- Popup shell matches the main window's 8% transparency.
+    panel.BackgroundTransparency = 0.08
     AddPopupShadow(panel, GUI, 17)
     H.Corner(panel, 17); H.Stroke(panel, C.border, 1)
     AddPopupTopography(panel, 520)
@@ -4291,7 +4303,7 @@ function H.OpenPlayerProfile(player)
     local body = H.Create("ScrollingFrame", {Position = UDim2.fromOffset(0,43), Size = UDim2.new(1,0,1,-43), BackgroundTransparency = 1,
         BorderSizePixel = 0, ScrollBarThickness = 3, ScrollBarImageColor3 = C.purple,
         CanvasSize = UDim2.fromOffset(0, 920)}, panel)
-    local avatar = H.Create("ImageLabel", {Position = UDim2.fromOffset(16,14), Size = UDim2.fromOffset(72,72), BackgroundColor3 = C.selected, Image = ""}, body)
+    local avatar = H.Create("ImageLabel", {Position = UDim2.fromOffset(16,14), Size = UDim2.fromOffset(72,72), BackgroundColor3 = C.selected, BackgroundTransparency = 0, ImageTransparency = 0, Image = ""}, body)
     H.Create("UICorner", {CornerRadius = UDim.new(1, 0)}, avatar)
     local name = H.Label(body, player.DisplayName, 17, C.text, true)
     name.Position = UDim2.fromOffset(94, 16); name.Size = UDim2.new(1,-108,0,24)
@@ -4446,6 +4458,9 @@ function H.OpenPlayerProfile(player)
                 Image="",ScaleType=Enum.ScaleType.Crop
             },entry)
             H.Create("UICorner",{CornerRadius=UDim.new(1,0)},portrait)
+            -- Avatar portraits are 100% opaque, unlike their translucent cards.
+            portrait.BackgroundTransparency = 0
+            portrait.ImageTransparency = 0
             local display=H.Label(entry,friend.DisplayName or friend.Username or "Unknown",10,C.text,true)
             display.Position=UDim2.fromOffset(3,63)
             display.Size=UDim2.new(1,-6,0,15)
@@ -7296,13 +7311,13 @@ _G.KHASTIFY_HUB_CLEANUP = function()
 end
 
 print("====================================")
-print("KHASTIFY'S UNIVERSAL HUB V120")
+print("KHASTIFY'S UNIVERSAL HUB V121")
 print("FRIENDS FILTER / INVISIBLE VISUAL UPDATE")
 print("FAVORITES SYSTEM ADDED")
 print("CHARMS ESP ADDED")
 print("SKELETON ESP ADDED")
 print("THROUGH-WALL ESP ENABLED")
-print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V120")
+print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V121")
 print("V53 MOVEMENT LAYOUT PRESERVED")
 print("CAMERA NAMETAGS SIZE 16")
 print("SPY SYSTEM PRESERVED")
