@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V132
+    KHASTIFY'S UNIVERSAL HUB V133
 
     NEW:
     - Favorites category
@@ -383,6 +383,9 @@ local State = {
     infiniteJump = false,
     clickTP = false,
     gtaTeleport = false,
+    gtaCinematicTP = true,
+    gtaCinematicSpy = false,
+    gtaCinematicMosquito = false,
     airWalk = false,
     speed = Defaults.speed,
     jump = Defaults.jump,
@@ -400,7 +403,7 @@ local State = {
     uiY = 0.5
 }
 
-local PersistentKeys = {"fly", "flyAnim", "noclip", "infiniteJump", "clickTP", "gtaTeleport", "airWalk", "invisible", "headless", "freeze", "fullbright", "charms", "skeleton", "antiInvis"}
+local PersistentKeys = {"fly", "flyAnim", "noclip", "infiniteJump", "clickTP", "gtaTeleport", "gtaCinematicTP", "gtaCinematicSpy", "gtaCinematicMosquito", "airWalk", "invisible", "headless", "freeze", "fullbright", "charms", "skeleton", "antiInvis"}
 local ESPColors = {charms = Color3.fromRGB(157,91,255), skeleton = Color3.fromRGB(157,91,255)}
 local function ColorToSave(color)
     return {math.floor(color.R*255+0.5),math.floor(color.G*255+0.5),math.floor(color.B*255+0.5)}
@@ -735,7 +738,7 @@ function H.Dash()
 end
 
 --==================================================
--- INVISIBLE V132 - INDEPENDENT CLIENT-SIDE AVATAR
+-- INVISIBLE V133 - INDEPENDENT CLIENT-SIDE AVATAR
 --==================================================
 
 local OFFSET = 11.5
@@ -1654,7 +1657,19 @@ function H.StartSpy(player)
 end
 
 function H.ToggleSpy(player)
-    H.StartSpy(player)
+    if not player or player == LP then return end
+    if Spy.active and Spy.target == player then
+        H.StartSpy(player)
+        return
+    end
+    local target = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+    local character = H.Char()
+    if target and character and H.GTATeleport then
+        H.GTATeleport(character, target.CFrame, false,
+            function() H.StartSpy(player) end, "Spy")
+    else
+        H.StartSpy(player)
+    end
 end
 
 H.Bind(Players.PlayerRemoving, function(player)
@@ -2549,7 +2564,7 @@ H.Corner(Window, 17)
 H.Stroke(Window, C.border)
 
 --==================================================
--- V132: LOW-OVERHEAD TOPOGRAPHIC BACKGROUND
+-- V133: LOW-OVERHEAD TOPOGRAPHIC BACKGROUND
 -- Adapted from the supplied Python height-field / marching-squares
 -- concept. Pooled UI segments; no per-frame Instance allocation.
 --==================================================
@@ -2797,7 +2812,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v132", 11, C.muted
+    Sidebar, "universal hub v133", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -4039,7 +4054,7 @@ Sections.Commands = function()
                     H.StopFly()
                 end
             else
-                -- Invisible V132 flies using the independent visual rig.
+                -- Invisible V133 flies using the independent visual rig.
                 H.StopFly()
             end
 
@@ -4204,7 +4219,17 @@ function H.StopMosquito()
     Mosquito.target, Mosquito.character, Mosquito.root = nil, nil, nil
 end
 
-function H.ToggleMosquito(player)
+function H.ToggleMosquito(player, cinematicComplete)
+    if not cinematicComplete and not (Mosquito.active and Mosquito.target == player) then
+        local target = player and player.Character
+            and player.Character:FindFirstChild("HumanoidRootPart")
+        local character = H.Char()
+        if target and character and H.GTATeleport then
+            H.GTATeleport(character, target.CFrame, false,
+                function() H.ToggleMosquito(player, true) end, "Mosquito")
+            return
+        end
+    end
     if Mosquito.active then
         local wasTarget = Mosquito.target == player
         H.StopMosquito()
@@ -4275,7 +4300,7 @@ function H.ClearProfileHighlight()
 end
 
 --==================================================
--- V132 GTA-STYLE LONG-DISTANCE TELEPORT TRANSITION
+-- V133 GTA-STYLE LONG-DISTANCE TELEPORT TRANSITION
 --==================================================
 -- Visual homage to the supplied character-switch reference. The reference
 -- video's original soundtrack cannot be embedded in a Luau source file.
@@ -4321,34 +4346,41 @@ local function GTATweenCamera(camera, goal, seconds)
     GTACameraTween = nil
 end
 
-function H.GTATeleport(character, destination, alwaysAnimate)
+function H.GTATeleport(character, destination, alwaysAnimate, arrivalAction, actionKind)
     if not character or not character.Parent then return end
     local root = character:FindFirstChild("HumanoidRootPart")
     if not root then return end
-    local distance = (root.Position - destination.Position).Magnitude
-    -- Click TP is always available: distance controls only the effect.
-    -- Player TP always animates when the setting is enabled.
-    if not State.gtaTeleport or (not alwaysAnimate and distance <= 200) then
-        character:PivotTo(destination)
-        return
+    local camera = workspace.CurrentCamera
+    -- Camera-only actions (Spy) measure camera travel; character movement
+    -- (TP/Mosquito) measures the character's actual travel.
+    local startPosition = (actionKind == "Spy" and camera)
+        and camera.CFrame.Position or root.Position
+    local distance = (startPosition - destination.Position).Magnitude
+    local allowed = (actionKind == "Spy" and State.gtaCinematicSpy)
+        or (actionKind == "Mosquito" and State.gtaCinematicMosquito)
+        or ((actionKind == nil or actionKind == "TP") and State.gtaCinematicTP)
+    local function arrive()
+        if arrivalAction then arrivalAction()
+        elseif character.Parent then character:PivotTo(destination) end
     end
-    if GTAActive then
-        -- Never swallow a teleport while another transition is running.
-        character:PivotTo(destination)
+    -- Never prevent an action: a cinematic is only a visual transition.
+    if not State.gtaTeleport or not allowed
+        or (not alwaysAnimate and distance <= 200) or GTAActive then
+        arrive()
         return
     end
     GTAActive = true
     task.spawn(function()
         local camera = workspace.CurrentCamera
         if not camera then
-            character:PivotTo(destination)
+            arrive()
             GTAActive = false
             return
         end
         local previousType = camera.CameraType
         local previousSubject = camera.CameraSubject
         local previousFov = camera.FieldOfView
-        local original = root.Position
+        local original = startPosition
         local target = destination.Position
         local height = math.clamp(distance * 0.35, 160, 520)
         local blur = Instance.new("BlurEffect")
@@ -4366,6 +4398,12 @@ function H.GTATeleport(character, destination, alwaysAnimate)
             local eye = position + Vector3.new(0, altitude, 0)
             return CFrame.lookAt(eye, position, Vector3.new(0, 0, -1))
         end
+        local arrived = false
+        local function arriveOnce()
+            if arrived then return end
+            arrived = true
+            arrive()
+        end
         local ok, err = pcall(function()
             camera.CameraType = Enum.CameraType.Scriptable
             GTASound(GTA_AUDIO.lift, 0.7)
@@ -4377,7 +4415,10 @@ function H.GTATeleport(character, destination, alwaysAnimate)
             local mid = (original + target) * 0.5
             GTATweenCamera(camera, lookDown(mid, height * 1.22), 0.42)
             if not Alive or not character.Parent then return end
-            character:PivotTo(destination)
+            arriveOnce()
+            -- Arrival callbacks may set a camera subject/type (e.g. Spy).
+            -- Keep the cinematic in control until the final dive completes.
+            camera.CameraType = Enum.CameraType.Scriptable
             GTATweenCamera(camera, lookDown(target, height), 0.4)
             GTASound(GTA_AUDIO.arrival, 0.7)
             local blurDown = TweenService:Create(blur, TweenInfo.new(0.65), {Size = 0})
@@ -4389,17 +4430,22 @@ function H.GTATeleport(character, destination, alwaysAnimate)
         if not ok then
             warn("[KHASTIFY] GTA teleport transition:", err)
             -- A camera or tween error must never prevent the teleport.
-            if character.Parent then character:PivotTo(destination) end
+            pcall(arriveOnce)
         end
+        if not arrived then pcall(arriveOnce) end
         if camera and camera.Parent then
             camera.CameraType = previousType
-            camera.CameraSubject = previousSubject
+            -- Spy has intentionally changed the camera subject; don't undo it.
+            if not arrivalAction or actionKind ~= "Spy" then
+                camera.CameraSubject = previousSubject
+            end
             camera.FieldOfView = previousFov
         end
         -- Force a standard third-person camera distance after a cinematic,
         -- even if the player was zoomed far out beforehand. Restore the
         -- player's allowed zoom range after the camera has settled.
-        if ok and Alive and character.Parent and previousType == Enum.CameraType.Custom then
+        if ok and Alive and character.Parent and previousType == Enum.CameraType.Custom
+            and actionKind ~= "Spy" then
             local oldMin = LP.CameraMinZoomDistance
             local oldMax = LP.CameraMaxZoomDistance
             local normalDistance = math.clamp(12.5, oldMin, oldMax)
@@ -4531,7 +4577,7 @@ function H.OpenPlayerProfile(player)
         if target and character then
             if Spy.active then H.StopSpy() end
             if State.invisible then State.invisible = false; H.SetInvisible(false) end
-            H.GTATeleport(character, target.CFrame * CFrame.new(3,0,0), true)
+            H.GTATeleport(character, target.CFrame * CFrame.new(3,0,0), false, nil, "TP")
         end
     end)
     H.Bind(buttons[3].MouseButton1Click, function()
@@ -4815,9 +4861,8 @@ function H.MakePlayerCard(player, order)
                 H.SetInvisible(false)
             end
 
-            c:PivotTo(
-                target.CFrame * CFrame.new(3, 0, 0)
-            )
+            H.GTATeleport(c,
+                target.CFrame * CFrame.new(3, 0, 0), false, nil, "TP")
         end
     end)
 
@@ -6791,17 +6836,55 @@ Sections.Settings = function()
     end)
 
     H.SectionTitle("Teleport Effects")
-    H.Toggle("GTA VI Teleport", "gtaTeleport", "All")
-    local gtaInfo = H.MakeCard(61)
-    local gtaLabel = H.Label(gtaInfo,
-        "Cinematic camera switch for Player TP and Click TP", 12, C.text, true)
-    gtaLabel.Position = UDim2.fromOffset(13, 6)
-    gtaLabel.Size = UDim2.new(1, -26, 0, 23)
-    local gtaHint = H.Label(gtaInfo,
-        "Only for distances over 200 studs · sounds require audio IDs", 10, C.muted)
-    gtaHint.Position = UDim2.fromOffset(13, 30)
-    gtaHint.Size = UDim2.new(1, -26, 0, 22)
-    H.AddEntry(gtaInfo, "GTA VI Teleport cinematic 200 studs", "All")
+    H.Toggle("GTA VI Cinematic", "gtaTeleport", "All")
+    -- Each target is independently toggleable; dropdown remembers its state.
+    local gtaOptions = H.MakeCard(44)
+    gtaOptions.ClipsDescendants = true
+    local gtaHeader = H.Create("TextButton", {
+        Size = UDim2.new(1, 0, 0, 44), BackgroundTransparency = 1,
+        Text = "  Apply cinematic to", TextColor3 = C.text,
+        TextSize = 13, Font = Enum.Font.GothamSemibold,
+        TextXAlignment = Enum.TextXAlignment.Left, AutoButtonColor = false
+    }, gtaOptions)
+    local gtaArrow = H.Label(gtaOptions, "▾", 17, C.purple, true)
+    gtaArrow.Position = UDim2.new(1, -35, 0, 9)
+    gtaArrow.Size = UDim2.fromOffset(25, 26)
+    local gtaRows = {
+        {"TP", "gtaCinematicTP"},
+        {"Spy", "gtaCinematicSpy"},
+        {"Mosquito", "gtaCinematicMosquito"}
+    }
+    for i, option in ipairs(gtaRows) do
+        local key = option[2]
+        local row = H.Create("TextButton", {
+            Position = UDim2.fromOffset(12, 44 + (i - 1) * 38),
+            Size = UDim2.new(1, -24, 0, 34),
+            BackgroundColor3 = C.selected, BackgroundTransparency = 0.08,
+            BorderSizePixel = 0, Text = "", AutoButtonColor = false
+        }, gtaOptions)
+        H.Corner(row, 7)
+        local label = H.Label(row, option[1], 12, C.text, true)
+        label.Position = UDim2.fromOffset(12, 0)
+        label.Size = UDim2.new(1, -90, 1, 0)
+        local indicator = H.Label(row, State[key] and "ON" or "OFF", 12,
+            State[key] and C.purple or C.muted, true)
+        indicator.Position = UDim2.new(1, -58, 0, 0)
+        indicator.Size = UDim2.fromOffset(48, 34)
+        indicator.TextXAlignment = Enum.TextXAlignment.Center
+        H.Bind(row.MouseButton1Click, function()
+            State[key] = not State[key]
+            indicator.Text = State[key] and "ON" or "OFF"
+            indicator.TextColor3 = State[key] and C.purple or C.muted
+            H.Save()
+        end)
+    end
+    H.Bind(gtaHeader.MouseButton1Click, function()
+        local expanded = gtaOptions.Size.Y.Offset <= 44
+        gtaArrow.Text = expanded and "▴" or "▾"
+        H.Tween(gtaOptions, {Size = UDim2.new(1, 0, 0,
+            expanded and 164 or 44)}, 0.2)
+    end)
+    H.AddEntry(gtaOptions, "GTA VI Cinematic TP Spy Mosquito", "All")
 
     H.SectionTitle("Interface")
 
@@ -7186,7 +7269,8 @@ H.Bind(UIS.InputBegan, function(input, processed)
                     if c then
                         H.GTATeleport(
                             c,
-                            CFrame.new(hit.Position + Vector3.new(0, 3.5, 0))
+                            CFrame.new(hit.Position + Vector3.new(0, 3.5, 0)),
+                            false, nil, "TP"
                         )
                     end
 
@@ -7467,7 +7551,7 @@ task.defer(function()
 end)
 
 --==================================================
--- V132 CUSTOM CHAT BUBBLE APPEARANCE
+-- V133 CUSTOM CHAT BUBBLE APPEARANCE
 --==================================================
 -- BubbleChatConfiguration controls the native text bubble shape.
 -- Roblox may restrict the built-in voice microphone; the badge below
@@ -7553,13 +7637,13 @@ _G.KHASTIFY_HUB_CLEANUP = function()
 end
 
 print("====================================")
-print("KHASTIFY'S UNIVERSAL HUB V132")
+print("KHASTIFY'S UNIVERSAL HUB V133")
 print("FRIENDS FILTER / INVISIBLE VISUAL UPDATE")
 print("FAVORITES SYSTEM ADDED")
 print("CHARMS ESP ADDED")
 print("SKELETON ESP ADDED")
 print("THROUGH-WALL ESP ENABLED")
-print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V132")
+print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V133")
 print("V53 MOVEMENT LAYOUT PRESERVED")
 print("CAMERA NAMETAGS SIZE 16")
 print("SPY SYSTEM PRESERVED")
