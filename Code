@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V122
+    KHASTIFY'S UNIVERSAL HUB V123
 
     NEW:
     - Favorites category
@@ -734,7 +734,7 @@ function H.Dash()
 end
 
 --==================================================
--- INVISIBLE V122 - INDEPENDENT CLIENT-SIDE AVATAR
+-- INVISIBLE V123 - INDEPENDENT CLIENT-SIDE AVATAR
 --==================================================
 
 local OFFSET = 11.5
@@ -2533,7 +2533,7 @@ H.Corner(Window, 17)
 H.Stroke(Window, C.border)
 
 --==================================================
--- V122: LOW-OVERHEAD TOPOGRAPHIC BACKGROUND
+-- V123: LOW-OVERHEAD TOPOGRAPHIC BACKGROUND
 -- Adapted from the supplied Python height-field / marching-squares
 -- concept. Pooled UI segments; no per-frame Instance allocation.
 --==================================================
@@ -2779,7 +2779,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v122", 11, C.muted
+    Sidebar, "universal hub v123", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -4021,7 +4021,7 @@ Sections.Commands = function()
                     H.StopFly()
                 end
             else
-                -- Invisible V122 flies using the independent visual rig.
+                -- Invisible V123 flies using the independent visual rig.
                 H.StopFly()
             end
 
@@ -4304,9 +4304,12 @@ function H.OpenPlayerProfile(player)
         if input.UserInputType == Enum.UserInputType.MouseButton1 then dragging = false end
     end)
 
+    -- IMPORTANT: The popup contour layer is ZIndex 2. Put the scrolling
+    -- content at ZIndex 3 so all stat cards, buttons, friend cards, portraits,
+    -- and labels are composited IN FRONT of the animated lines.
     local body = H.Create("ScrollingFrame", {Position = UDim2.fromOffset(0,43), Size = UDim2.new(1,0,1,-43), BackgroundTransparency = 1,
         BorderSizePixel = 0, ScrollBarThickness = 3, ScrollBarImageColor3 = C.purple,
-        CanvasSize = UDim2.fromOffset(0, 920)}, panel)
+        CanvasSize = UDim2.fromOffset(0, 920), ZIndex = 3}, panel)
     local avatar = H.Create("ImageLabel", {Position = UDim2.fromOffset(16,14), Size = UDim2.fromOffset(72,72), BackgroundColor3 = C.selected, BackgroundTransparency = 0, ImageTransparency = 0, Image = ""}, body)
     avatar.BackgroundTransparency = 0
     avatar.ImageTransparency = 0
@@ -4321,6 +4324,8 @@ function H.OpenPlayerProfile(player)
     created.Position = UDim2.fromOffset(16,94); created.Size = UDim2.new(1,-32,0,19)
     local age = H.Label(body, "Account age: "..tostring(player.AccountAge).." days", 11, C.muted)
     age.Position = UDim2.fromOffset(16,115); age.Size = UDim2.new(1,-32,0,19)
+    -- Explicitly keep profile text and thumbnail images fully opaque.
+    -- This is independent of the 8% background transparency of filled cards.
     local statLabels = {}
     local statNames = {"Friends", "Followers", "Following"}
     for i, title in ipairs(statNames) do
@@ -7322,13 +7327,13 @@ _G.KHASTIFY_HUB_CLEANUP = function()
 end
 
 print("====================================")
-print("KHASTIFY'S UNIVERSAL HUB V122")
+print("KHASTIFY'S UNIVERSAL HUB V123")
 print("FRIENDS FILTER / INVISIBLE VISUAL UPDATE")
 print("FAVORITES SYSTEM ADDED")
 print("CHARMS ESP ADDED")
 print("SKELETON ESP ADDED")
 print("THROUGH-WALL ESP ENABLED")
-print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V122")
+print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V123")
 print("V53 MOVEMENT LAYOUT PRESERVED")
 print("CAMERA NAMETAGS SIZE 16")
 print("SPY SYSTEM PRESERVED")
