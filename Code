@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V95
+    KHASTIFY'S UNIVERSAL HUB V96
 
     NEW:
     - Favorites category
@@ -244,13 +244,33 @@ function H.DrawServers(parent, color)
 end
 
 function H.DrawLarp(parent, color)
-    local symbol = H.Create("TextLabel", {
-        Size = UDim2.fromScale(1, 1),
+    -- Coin-shaped dollar icon, designed at 120x120 and scaled by DrawIcon.
+    local outer = H.Create("Frame", {
+        Position = UDim2.fromOffset(18, 18),
+        Size = UDim2.fromOffset(84, 84),
+        BackgroundTransparency = 1,
+        BorderSizePixel = 0
+    }, parent)
+    H.Corner(outer, 42)
+    H.Stroke(outer, color, 5)
+
+    local inner = H.Create("Frame", {
+        Position = UDim2.fromOffset(26, 26),
+        Size = UDim2.fromOffset(68, 68),
+        BackgroundTransparency = 1,
+        BorderSizePixel = 0
+    }, parent)
+    H.Corner(inner, 34)
+    local dollar = H.Create("TextLabel", {
+        Position = UDim2.fromOffset(26, 25),
+        Size = UDim2.fromOffset(68, 70),
         BackgroundTransparency = 1,
         Text = "$",
         Font = Enum.Font.GothamBold,
-        TextScaled = true,
-        TextColor3 = color
+        TextSize = 67,
+        TextColor3 = color,
+        TextXAlignment = Enum.TextXAlignment.Center,
+        TextYAlignment = Enum.TextYAlignment.Center
     }, parent)
 end
 
@@ -684,7 +704,7 @@ function H.Dash()
 end
 
 --==================================================
--- INVISIBLE V95 - INDEPENDENT CLIENT-SIDE AVATAR
+-- INVISIBLE V96 - INDEPENDENT CLIENT-SIDE AVATAR
 --==================================================
 
 local OFFSET = 11.5
@@ -2471,7 +2491,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v95", 11, C.muted
+    Sidebar, "universal hub v96", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -3699,7 +3719,7 @@ Sections.Commands = function()
                     H.StopFly()
                 end
             else
-                -- Invisible V95 flies using the independent visual rig.
+                -- Invisible V96 flies using the independent visual rig.
                 H.StopFly()
             end
 
@@ -5262,20 +5282,22 @@ local function LarpBuildControls()
         Position = UDim2.fromOffset(0, 2),
         BackgroundColor3 = C.card,
         Text = "+", TextColor3 = C.purple,
-        Font = Enum.Font.GothamBold, TextSize = 22,
+        Font = Enum.Font.GothamBold, TextSize = 26,
         BorderSizePixel = 0
     }, bar)
-    H.Corner(plus, 8)
+    H.Corner(plus, 10)
+    H.Stroke(plus, C.purple)
     local minus = H.Create("TextButton", {
         AnchorPoint = Vector2.new(1, 0),
         Position = UDim2.new(1, 0, 0, 2),
         Size = UDim2.fromOffset(38, 31),
         BackgroundColor3 = C.card,
-        Text = "−", TextColor3 = C.muted,
-        Font = Enum.Font.GothamBold, TextSize = 22,
+        Text = "−", TextColor3 = C.purple,
+        Font = Enum.Font.GothamBold, TextSize = 26,
         BorderSizePixel = 0
     }, bar)
-    H.Corner(minus, 8)
+    H.Corner(minus, 10)
+    H.Stroke(minus, C.purple)
     local status = H.Label(bar, "Add or remove accessories", 11, C.muted)
     status.Position = UDim2.fromOffset(43, 3)
     status.Size = UDim2.new(1, -86, 0, 29)
@@ -5550,8 +5572,9 @@ ShowSection = function(name)
     H.UpdateHeadingIcon(name)
 
     SearchBox.Text = ""
-    SearchBox.PlaceholderText =
-        "search " .. name:lower() .. "..."
+    SearchBox.PlaceholderText = (name == "Larp")
+        and "Search Accessories"
+        or ("search " .. name:lower() .. "...")
 
     Heading.Text = name:lower()
 
@@ -6160,13 +6183,13 @@ _G.KHASTIFY_HUB_CLEANUP = function()
 end
 
 print("====================================")
-print("KHASTIFY'S UNIVERSAL HUB V95")
+print("KHASTIFY'S UNIVERSAL HUB V96")
 print("FRIENDS FILTER / INVISIBLE VISUAL UPDATE")
 print("FAVORITES SYSTEM ADDED")
 print("CHARMS ESP ADDED")
 print("SKELETON ESP ADDED")
 print("THROUGH-WALL ESP ENABLED")
-print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V95")
+print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V96")
 print("V53 MOVEMENT LAYOUT PRESERVED")
 print("CAMERA NAMETAGS SIZE 16")
 print("SPY SYSTEM PRESERVED")
