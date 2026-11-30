@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V73
+    KHASTIFY'S UNIVERSAL HUB V74
 
     NEW:
     - Favorites category
@@ -15,7 +15,7 @@ local H = {} -- Namespaced functions reduce top-level Luau registers
     - V53 movement layout
     - Integrated Fly / Dash sliders
     - Slider Reset buttons
-    - Camera-based nametags (size 16)
+    - Camera-based nametags (size 20)
     - Spy and permanent header Stop Spy
     - Player TP / Mosquito
     - Server browser
@@ -1380,7 +1380,7 @@ H.Bind(Players.PlayerRemoving, function(player)
 end)
 
 --==================================================
--- CAMERA-BASED NAMETAGS - SIZE 16
+-- CAMERA-BASED NAMETAGS - SIZE 20
 --==================================================
 
 local NametagSystem = {
@@ -1388,7 +1388,7 @@ local NametagSystem = {
     maxDistance = 140, -- Fade finishes 40 studs beyond the usual 100-stud range.
     startDistance = 100, -- Fade starts at the normal display cutoff.
     originalNameSettings = {},
-    textSize = 16,
+    textSize = 20,
     tags = {},
     originalDisplays = {},
     characterConnections = {},
@@ -1397,7 +1397,7 @@ local NametagSystem = {
     hiddenNativeTags = {}
 }
 
--- V73: camera-based DisplayNames with 100-140 stud fade.
+-- V74: polished 20px camera-based DisplayNames with 100-140 stud fade.
 -- Hide the default Humanoid nametag locally to avoid duplicate labels.
 
 function H.RemoveNametag(player)
@@ -1439,7 +1439,7 @@ function H.CreateNametag(player)
         Name = "KHASTIFY_CameraNametag",
         Adornee = head,
         StudsOffsetWorldSpace = Vector3.new(0, 2.1, 0),
-        Size = UDim2.fromOffset(200, 32),
+        Size = UDim2.fromOffset(250, 42),
         AlwaysOnTop = false,
         LightInfluence = 0,
         MaxDistance = 0,
@@ -1453,8 +1453,8 @@ function H.CreateNametag(player)
         Text = player.DisplayName,
         TextColor3 = Color3.fromRGB(255, 255, 255),
         TextStrokeColor3 = Color3.fromRGB(0, 0, 0),
-        TextStrokeTransparency = 0.45,
-        Font = Enum.Font.SourceSans,
+        TextStrokeTransparency = 0.55,
+        Font = Enum.Font.GothamSemibold,
         TextSize = NametagSystem.textSize,
         TextScaled = false,
         TextWrapped = false,
@@ -1554,7 +1554,7 @@ function H.UpdateNametags()
                 0, 1
             )
             data.label.TextTransparency = fade
-            data.label.TextStrokeTransparency = 0.45 + 0.55 * fade
+            data.label.TextStrokeTransparency = 0.55 + 0.45 * fade
 
             local alive = data.humanoid.Health > 0
 
@@ -2231,7 +2231,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v73", 11, C.muted
+    Sidebar, "universal hub v74", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -5670,7 +5670,7 @@ _G.KHASTIFY_HUB_CLEANUP = function()
 end
 
 print("====================================")
-print("KHASTIFY'S UNIVERSAL HUB V73")
+print("KHASTIFY'S UNIVERSAL HUB V74")
 print("ACCESSORY VIEWER / FRIENDS FILTER / MIMIC ADDED")
 print("FAVORITES SYSTEM ADDED")
 print("CHARMS ESP ADDED")
