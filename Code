@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V138
+    KHASTIFY'S UNIVERSAL HUB V139
 
     NEW:
     - Favorites category
@@ -2812,7 +2812,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v138", 11, C.muted
+    Sidebar, "universal hub v139", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -6080,6 +6080,11 @@ local function LarpLoadAccessory(item)
         warn("[KHASTIFY Larp] Asset " .. item.id .. " unavailable: " .. detail)
         return false, "3D asset unavailable; client cannot load this accessory"
     end
+    -- An asset request may finish after the player has respawned again.
+    if LarpCharacter() ~= character then
+        accessory:Destroy()
+        return false, "Character changed while loading"
+    end
     local attached, reason = LarpAttachLocally(character, humanoid, accessory)
     if not attached then
         pcall(function() accessory:Destroy() end)
@@ -6710,29 +6715,59 @@ end
 -- Restore each enabled 3D asset independently.  One slow catalog request
 -- must not block the other accessories from appearing on the avatar.
 -- The actual mesh, attachment weld, and saved offsets are unchanged.
+-- V139: A new character invalidates all previous attachment bookkeeping.
+-- Keep enabled preferences untouched; only clear references to the old rig.
+local LarpRestoreGeneration = 0
+local function LarpPrepareCharacter(character)
+    if not character or LarpCharacter() ~= character then return end
+    LarpRestoreGeneration += 1
+    for _, item in ipairs(LarpItems) do
+        item._restoreCharacter = nil
+        item._restoreBusy = false
+        item._restoreGeneration = LarpRestoreGeneration
+        if item.instance and item.instance.Parent ~= character then
+            pcall(function() item.instance:Destroy() end)
+            item.instance = nil
+        end
+        if item._bodyCharacter ~= character then
+            LarpRestoreBodyPart(item)
+        end
+        item._adjustedInstance = nil
+    end
+end
+
 function H.LarpRestoreFast(expectedCharacter)
     if not Alive then return end
     local character = expectedCharacter or LarpCharacter()
     if not character or LarpCharacter() ~= character then return end
+    local generation = LarpRestoreGeneration
     for _, item in ipairs(LarpItems) do
-        if item.enabled and item._restoreCharacter ~= character and not item._restoreBusy then
+        local validAccessory = item.instance and item.instance.Parent == character
+        local validBody = item._bodyCharacter == character and item._bodyChanges
+        local attached = LarpBodyPartTypes[item.assetTypeId] and validBody or validAccessory
+        if item.enabled and not attached and not item._restoreBusy then
             item._restoreBusy = true
             task.spawn(function()
                 local humanoid = character:FindFirstChildOfClass("Humanoid")
                     or character:WaitForChild("Humanoid", 10)
                 if not humanoid or not Alive or not item.enabled
-                    or LarpCharacter() ~= character then
-                    item._restoreBusy = false
+                    or LarpCharacter() ~= character or generation ~= LarpRestoreGeneration then
+                    if generation == LarpRestoreGeneration then item._restoreBusy = false end
                     return
                 end
-                -- Only mark restored after the actual 3D attachment succeeds.
-                -- Retry transient appearance/asset-loading failures on respawn.
                 for attempt = 1, 8 do
-                    if not Alive or not item.enabled or LarpCharacter() ~= character then break end
+                    if not Alive or not item.enabled or LarpCharacter() ~= character
+                        or generation ~= LarpRestoreGeneration then break end
                     local ok, success, err = pcall(LarpLoadAccessory, item)
+                    if generation ~= LarpRestoreGeneration then break end
                     if ok and success then
-                        item._restoreCharacter = character
-                        break
+                        local verified = LarpBodyPartTypes[item.assetTypeId]
+                            and item._bodyCharacter == character and item._bodyChanges
+                            or item.instance and item.instance.Parent == character
+                        if verified then
+                            item._restoreCharacter = character
+                            break
+                        end
                     end
                     if attempt == 8 then
                         warn("[KHASTIFY Larp] Restore failed:", tostring(ok and err or success))
@@ -6740,7 +6775,7 @@ function H.LarpRestoreFast(expectedCharacter)
                         task.wait(math.min(0.15 * attempt, 0.75))
                     end
                 end
-                item._restoreBusy = false
+                if generation == LarpRestoreGeneration then item._restoreBusy = false end
             end)
         end
     end
@@ -7591,13 +7626,18 @@ H.Bind(LP.CharacterAdded, function(c)
         end
     end
 
-    -- V138: begin LARP restoration immediately, without waiting for the
+    -- V139: discard the previous character's attachment/busy state first.
+    if Alive and LP.Character == c then
+        LarpPrepareCharacter(c)
+    end
+
+    -- V139: begin LARP restoration immediately, without waiting for the
     -- unrelated respawn movement/camera cleanup below.
     if Alive and LP.Character == c then
         H.LarpRestoreFast(c)
     end
 
-    -- V138: Roblox may replace body meshes/accessories while applying the
+    -- V139: Roblox may replace body meshes/accessories while applying the
     -- avatar description. Reapply after appearance completion as well.
     task.spawn(function()
         if not Alive or LP.Character ~= c then return end
@@ -7621,8 +7661,7 @@ H.Bind(LP.CharacterAdded, function(c)
             -- replaced the original limb mesh/part during spawning.
             for _, item in ipairs(LarpItems) do
                 if item.enabled and LarpBodyPartTypes[item.assetTypeId] then
-                    item._bodyCharacter = nil
-                    item._bodyChanges = nil
+                    LarpRestoreBodyPart(item)
                 end
             end
             -- A fresh pass only for body overlays, which avatar appearance
@@ -7797,7 +7836,7 @@ _G.KHASTIFY_HUB_CLEANUP = function()
 end
 
 print("====================================")
-print("KHASTIFY'S UNIVERSAL HUB V138")
+print("KHASTIFY'S UNIVERSAL HUB V139")
 print("FRIENDS FILTER / INVISIBLE VISUAL UPDATE")
 print("FAVORITES SYSTEM ADDED")
 print("CHARMS ESP ADDED")
