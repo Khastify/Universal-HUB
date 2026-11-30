@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V76
+    KHASTIFY'S UNIVERSAL HUB V77
 
     NEW:
     - Favorites category
@@ -678,6 +678,7 @@ local InvisibleActive = false
 
 local VisualAvatar
 local InvisibleFloor
+local InvisibleIndicator
 
 local PartPairs = {}
 local Transparency = {}
@@ -702,9 +703,11 @@ end
 function H.DestroyInvisible()
     if VisualAvatar then VisualAvatar:Destroy() end
     if InvisibleFloor then InvisibleFloor:Destroy() end
+    if InvisibleIndicator then InvisibleIndicator:Destroy() end
 
     VisualAvatar = nil
     InvisibleFloor = nil
+    InvisibleIndicator = nil
 
     table.clear(PartPairs)
 end
@@ -752,7 +755,7 @@ function H.MakeVisual()
 
     if not ok or not clone then return nil end
 
-    clone.Name = "KHASTIFY_TransparentAvatar"
+    clone.Name = "KHASTIFY_VisibleAvatar"
 
     for _, obj in ipairs(clone:GetDescendants()) do
         if obj:IsA("Script") or obj:IsA("LocalScript") then
@@ -774,13 +777,15 @@ function H.MakeVisual()
             if obj.Name == "HumanoidRootPart" then
                 obj.Transparency = 1
             else
-                obj.Transparency = math.max(
-                    obj.Transparency, 0.3
-                )
+                -- Fully render the visual body without making naturally
+                -- invisible rig components visible.
+                if obj.Transparency > 0 and obj.Transparency < 1 then
+                    obj.Transparency = 0
+                end
             end
 
         elseif obj:IsA("Decal") or obj:IsA("Texture") then
-            obj.Transparency = math.max(obj.Transparency, 0.3)
+            obj.Transparency = 0
 
         elseif obj:IsA("ParticleEmitter")
             or obj:IsA("Trail")
@@ -958,6 +963,28 @@ function H.SetInvisible(enabled)
 
     FloorY = r.Position.Y - 3.2
     InvisibleFloor = H.Platform("KHASTIFY_InvisibleSupport", Vector3.new(14, 0.5, 14))
+
+    InvisibleIndicator = H.Create("ScreenGui", {
+        Name = "KHASTIFY_InvisibleIndicator",
+        ResetOnSpawn = false,
+        IgnoreGuiInset = true,
+        DisplayOrder = 10000
+    }, Parent)
+    H.Create("TextLabel", {
+        Name = "Status",
+        AnchorPoint = Vector2.new(0.5, 0),
+        Position = UDim2.new(0.5, 0, 0, 14),
+        Size = UDim2.fromOffset(240, 36),
+        BackgroundTransparency = 1,
+        Text = "Invisible",
+        Font = Enum.Font.GothamBold,
+        TextSize = 24,
+        TextColor3 = Color3.fromRGB(0, 0, 0),
+        TextStrokeColor3 = C.purple,
+        TextStrokeTransparency = 0,
+        ZIndex = 10
+    }, InvisibleIndicator)
+
     InvisibleActive = true
     H.MirrorAvatar()
 
@@ -2238,7 +2265,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v76", 11, C.muted
+    Sidebar, "universal hub v77", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -5276,6 +5303,7 @@ H.Bind(Run.Heartbeat, function(dt)
 
     if State.invisible then
         H.UpdateInvisible()
+        H.MirrorAvatar()
     end
 
     if Spy.active then
@@ -5551,13 +5579,13 @@ _G.KHASTIFY_HUB_CLEANUP = function()
 end
 
 print("====================================")
-print("KHASTIFY'S UNIVERSAL HUB V76")
-print("ACCESSORY VIEWER / FRIENDS FILTER / MIMIC ADDED")
+print("KHASTIFY'S UNIVERSAL HUB V77")
+print("FRIENDS FILTER / INVISIBLE VISUAL UPDATE")
 print("FAVORITES SYSTEM ADDED")
 print("CHARMS ESP ADDED")
 print("SKELETON ESP ADDED")
 print("THROUGH-WALL ESP ENABLED")
-print("TRANSPARENT CHARACTER SUPPORT")
+print("FULLY RENDERED INVISIBLE AVATAR SUPPORT")
 print("V53 MOVEMENT LAYOUT PRESERVED")
 print("CAMERA NAMETAGS SIZE 16")
 print("SPY SYSTEM PRESERVED")
