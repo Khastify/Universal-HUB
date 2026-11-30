@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V119
+    KHASTIFY'S UNIVERSAL HUB V120
 
     NEW:
     - Favorites category
@@ -86,6 +86,10 @@ function H.Create(class, props, parent)
                 obj.BackgroundTransparency = 0.08
             elseif alpha <= 0.081 then
                 obj.BackgroundTransparency = 0.15
+            end
+            -- Buttons use 8% transparency, independently of card surfaces.
+            if class == "TextButton" or class == "ImageButton" then
+                obj.BackgroundTransparency = 0.08
             end
         end
     end
@@ -716,7 +720,7 @@ function H.Dash()
 end
 
 --==================================================
--- INVISIBLE V119 - INDEPENDENT CLIENT-SIDE AVATAR
+-- INVISIBLE V120 - INDEPENDENT CLIENT-SIDE AVATAR
 --==================================================
 
 local OFFSET = 11.5
@@ -2488,8 +2492,8 @@ for layer = 6, 1, -1 do
     local shadow = H.Create("Frame", {
         Name = "WindowShadow" .. layer,
         Size = UDim2.fromOffset(WIDTH + spread * 2, HEIGHT + spread * 2),
-        BackgroundColor3 = Color3.fromRGB(0, 0, 0),
-        BackgroundTransparency = 0.62 + layer * 0.050,
+        BackgroundColor3 = C.bg,
+        BackgroundTransparency = 0.30 + layer * 0.105,
         BorderSizePixel = 0,
         ZIndex = 1, Active = false
     }, ShadowGUI)
@@ -2515,7 +2519,7 @@ H.Corner(Window, 17)
 H.Stroke(Window, C.border)
 
 --==================================================
--- V119: LOW-OVERHEAD TOPOGRAPHIC BACKGROUND
+-- V120: LOW-OVERHEAD TOPOGRAPHIC BACKGROUND
 -- Adapted from the supplied Python height-field / marching-squares
 -- concept. Pooled UI segments; no per-frame Instance allocation.
 --==================================================
@@ -2525,7 +2529,7 @@ Topo.Running = true
 Topo.Phase = 0
 Topo.FPS = 80
 Topo.Spacing = 10
-Topo.MaxSegments = 2500
+Topo.MaxSegments = 6500
 Topo.Levels = {-1.2, -0.8, -0.4, 0, 0.4, 0.8, 1.2}
 Topo.LineColor = C.purple
 Topo.Layer = H.Create("Frame", {
@@ -2661,8 +2665,8 @@ local function AddPopupShadow(panel, parent, cornerRadius)
             Name = "PopupShadow" .. layer,
             Size = UDim2.fromOffset(panel.AbsoluteSize.X + spread * 2,
                 panel.AbsoluteSize.Y + spread * 2),
-            BackgroundColor3 = Color3.fromRGB(0, 0, 0),
-            BackgroundTransparency = 0.64 + layer * 0.057,
+            BackgroundColor3 = C.bg,
+            BackgroundTransparency = 0.34 + layer * 0.12,
             BorderSizePixel = 0,
             ZIndex = math.max(0, panel.ZIndex - 1),
             Active = false
@@ -2761,7 +2765,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v119", 11, C.muted
+    Sidebar, "universal hub v120", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -4003,7 +4007,7 @@ Sections.Commands = function()
                     H.StopFly()
                 end
             else
-                -- Invisible V119 flies using the independent visual rig.
+                -- Invisible V120 flies using the independent visual rig.
                 H.StopFly()
             end
 
@@ -4437,7 +4441,8 @@ function H.OpenPlayerProfile(player)
             local portrait=H.Create("ImageLabel",{
                 Position=UDim2.new(0.5,-25,0,8),
                 Size=UDim2.fromOffset(50,50),
-                BackgroundColor3=C.selected, BorderSizePixel=0,
+                BackgroundColor3=C.selected, BackgroundTransparency=0,
+                ImageTransparency=0, BorderSizePixel=0,
                 Image="",ScaleType=Enum.ScaleType.Crop
             },entry)
             H.Create("UICorner",{CornerRadius=UDim.new(1,0)},portrait)
@@ -7291,13 +7296,13 @@ _G.KHASTIFY_HUB_CLEANUP = function()
 end
 
 print("====================================")
-print("KHASTIFY'S UNIVERSAL HUB V119")
+print("KHASTIFY'S UNIVERSAL HUB V120")
 print("FRIENDS FILTER / INVISIBLE VISUAL UPDATE")
 print("FAVORITES SYSTEM ADDED")
 print("CHARMS ESP ADDED")
 print("SKELETON ESP ADDED")
 print("THROUGH-WALL ESP ENABLED")
-print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V119")
+print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V120")
 print("V53 MOVEMENT LAYOUT PRESERVED")
 print("CAMERA NAMETAGS SIZE 16")
 print("SPY SYSTEM PRESERVED")
