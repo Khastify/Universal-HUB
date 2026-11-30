@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V93
+    KHASTIFY'S UNIVERSAL HUB V94
 
     NEW:
     - Favorites category
@@ -352,7 +352,6 @@ local Keybinds = {Dash = "Q"}
 local Favorites = {}
 
 local SaveFile = "KHASTIFY_Universal_Hub_Settings.json"
-local SpawnPoint
 
 function H.ReadJSON(filename)
     if type(readfile) ~= "function" then return nil end
@@ -418,7 +417,6 @@ function H.Save()
         state = storedState,
         keybinds = Keybinds,
         favorites = Favorites,
-        spawnPointEnabled = SpawnPoint and SpawnPoint.enabled or false
     })
 end
 
@@ -674,7 +672,7 @@ function H.Dash()
 end
 
 --==================================================
--- INVISIBLE V93 - INDEPENDENT CLIENT-SIDE AVATAR
+-- INVISIBLE V94 - INDEPENDENT CLIENT-SIDE AVATAR
 --==================================================
 
 local OFFSET = 11.5
@@ -693,115 +691,6 @@ local InvisibleSavedAnchored
 local InvisibleSavedAutoRotate
 local InvisibleSavedPlatformStand
 local InvisibleSavedParts = {}
-
--- SPAWN POINT V93: persistent return across automatic script reloads.
--- This is an opt-in feature; it remembers the last visible position once/sec.
-local SpawnPointFile = "KHASTIFY_SpawnPoint.json"
-SpawnPoint = {enabled = false, pending = nil, restoring = false, rejoining = false}
-
-do
-    local settings = H.ReadJSON(SaveFile)
-    SpawnPoint.enabled = settings and settings.spawnPointEnabled == true or false
-end
-
-function H.SpawnPointCapture()
-    if InvisibleActive and VisualAvatar and VisualAvatar.Parent then
-        return VisualAvatar:GetPivot()
-    end
-    local c = H.Char()
-    return c and c:GetPivot() or nil
-end
-
-function H.SpawnPointSave()
-    if not SpawnPoint.enabled or SpawnPoint.pending or SpawnPoint.restoring then return end
-    local pivot = H.SpawnPointCapture()
-    if not pivot then return end
-    H.WriteJSON(SpawnPointFile, {
-        placeId = game.PlaceId, universeId = game.GameId,
-        userId = LP.UserId, savedAt = os.time(),
-        transform = {pivot:GetComponents()}
-    })
-end
-
-function H.SpawnPointRead()
-    if not SpawnPoint.enabled then return nil end
-    local data = H.ReadJSON(SpawnPointFile)
-    if not data or data.userId ~= LP.UserId
-        or data.universeId ~= game.GameId
-        or data.placeId ~= game.PlaceId
-        or type(data.savedAt) ~= "number"
-        or math.abs(os.time() - data.savedAt) > 600
-        or type(data.transform) ~= "table"
-        or #data.transform ~= 12 then return nil end
-    local ok, pivot = pcall(function()
-        return CFrame.new(table.unpack(data.transform))
-    end)
-    return ok and pivot or nil
-end
-
-function H.SpawnPointRestore(character)
-    if not SpawnPoint.pending or SpawnPoint.restoring then return end
-    SpawnPoint.restoring = true
-    local destination = SpawnPoint.pending
-    task.spawn(function()
-        local root = character:WaitForChild("HumanoidRootPart", 20)
-        local humanoid = character:FindFirstChildOfClass("Humanoid")
-            or character:WaitForChild("Humanoid", 20)
-        if root and humanoid and LP.Character == character then
-            -- Many games reposition the character again after CharacterAdded.
-            -- Wait for the character to finish its initial spawn sequence.
-            local startTime = os.clock()
-            while LP.Character == character and not root.Anchored
-                and humanoid.Health > 0 and os.clock() - startTime < 3 do
-                task.wait(0.15)
-            end
-            task.wait(1)
-            for attempt = 1, 8 do
-                if LP.Character ~= character or not root.Parent
-                    or humanoid.Health <= 0 then break end
-                character:PivotTo(destination)
-                root.AssemblyLinearVelocity = Vector3.zero
-                root.AssemblyAngularVelocity = Vector3.zero
-                task.wait(0.3)
-                if (root.Position - destination.Position).Magnitude < 8 then
-                    -- Reapply once more to survive delayed spawn placement.
-                    task.wait(0.6)
-                    if LP.Character == character and root.Parent then
-                        character:PivotTo(destination)
-                        root.AssemblyLinearVelocity = Vector3.zero
-                    end
-                    break
-                end
-            end
-        end
-        SpawnPoint.pending = nil
-        SpawnPoint.restoring = false
-        -- Only begin saving again after restoration, so the initial
-        -- spawn location cannot overwrite the saved checkpoint.
-        H.SpawnPointSave()
-    end)
-end
-
-SpawnPoint.pending = H.SpawnPointRead()
-task.spawn(function()
-    if SpawnPoint.pending then
-        local character = LP.Character or LP.CharacterAdded:Wait()
-        H.SpawnPointRestore(character)
-    end
-    while Alive do
-        task.wait(1)
-        if not SpawnPoint.rejoining then H.SpawnPointSave() end
-    end
-end)
-
-function H.SpawnPointToggle()
-    SpawnPoint.enabled = not SpawnPoint.enabled
-    local settings = H.ReadJSON(SaveFile) or {}
-    settings.spawnPointEnabled = SpawnPoint.enabled
-    H.WriteJSON(SaveFile, settings)
-    H.Save()
-    if SpawnPoint.enabled then H.SpawnPointSave() end
-end
 
 local InvisibleSavedEffects = {}
 local InvisibleConnections = {}
@@ -2570,7 +2459,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v93", 11, C.muted
+    Sidebar, "universal hub v94", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -3797,7 +3686,7 @@ Sections.Commands = function()
                     H.StopFly()
                 end
             else
-                -- Invisible V93 flies using the independent visual rig.
+                -- Invisible V94 flies using the independent visual rig.
                 H.StopFly()
             end
 
@@ -4834,17 +4723,12 @@ function H.ServerCard(server, index, current)
         join.Text =
             current and "Rejoining..." or "Joining..."
 
-        if SpawnPoint.enabled then
-            H.SpawnPointSave()
-            SpawnPoint.rejoining = true
-        end
         if Spy.active then H.StopSpy() end
         if State.autoExecute then H.QueueNextTeleport() end
 
         local ok, err = H.JoinServer(placeId, id)
 
         if not ok then
-            SpawnPoint.rejoining = false
             warn("[KHASTIFY] Teleport failed:", err)
             join.Text = "Join Failed"
 
@@ -5113,21 +4997,6 @@ Sections.Servers = function()
     H.AddCategory("All")
 
     SearchBox.PlaceholderText = "search servers..."
-
-    local spawnCard = H.MakeCard(48, 0)
-    local spawnButton = H.Create("TextButton", {
-        Size = UDim2.fromScale(1, 1),
-        BackgroundTransparency = 1,
-        Text = "Spawn Point: " .. (SpawnPoint.enabled and "ON" or "OFF"),
-        TextColor3 = C.text,
-        Font = Enum.Font.GothamBold,
-        TextSize = 13
-    }, spawnCard)
-    H.Bind(spawnButton.MouseButton1Click, function()
-        H.SpawnPointToggle()
-        spawnButton.Text = "Spawn Point: " .. (SpawnPoint.enabled and "ON" or "OFF")
-    end)
-
 
     if game.JobId ~= "" then
         H.ServerCard({
@@ -5976,13 +5845,13 @@ _G.KHASTIFY_HUB_CLEANUP = function()
 end
 
 print("====================================")
-print("KHASTIFY'S UNIVERSAL HUB V93")
+print("KHASTIFY'S UNIVERSAL HUB V94")
 print("FRIENDS FILTER / INVISIBLE VISUAL UPDATE")
 print("FAVORITES SYSTEM ADDED")
 print("CHARMS ESP ADDED")
 print("SKELETON ESP ADDED")
 print("THROUGH-WALL ESP ENABLED")
-print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V93")
+print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V94")
 print("V53 MOVEMENT LAYOUT PRESERVED")
 print("CAMERA NAMETAGS SIZE 16")
 print("SPY SYSTEM PRESERVED")
