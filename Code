@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V112
+    KHASTIFY'S UNIVERSAL HUB V113
 
     NEW:
     - Favorites category
@@ -132,7 +132,7 @@ end
 local C = {
     bg = Color3.fromRGB(9, 10, 15),
     side = Color3.fromRGB(8, 9, 13),
-    card = Color3.fromRGB(17, 18, 25),
+    card = Color3.fromRGB(13, 14, 20),
     hover = Color3.fromRGB(23, 24, 34),
     selected = Color3.fromRGB(27, 21, 42),
     border = Color3.fromRGB(32, 33, 45),
@@ -688,7 +688,7 @@ function H.Dash()
 end
 
 --==================================================
--- INVISIBLE V112 - INDEPENDENT CLIENT-SIDE AVATAR
+-- INVISIBLE V113 - INDEPENDENT CLIENT-SIDE AVATAR
 --==================================================
 
 local OFFSET = 11.5
@@ -2448,7 +2448,7 @@ H.Corner(Window, 17)
 H.Stroke(Window, C.border)
 
 --==================================================
--- V112: LOW-OVERHEAD TOPOGRAPHIC BACKGROUND
+-- V113: LOW-OVERHEAD TOPOGRAPHIC BACKGROUND
 -- Adapted from the supplied Python height-field / marching-squares
 -- concept. Pooled UI segments; no per-frame Instance allocation.
 --==================================================
@@ -2457,8 +2457,8 @@ Topo.Enabled = true
 Topo.Running = true
 Topo.Phase = 0
 Topo.FPS = 10
-Topo.Spacing = 22
-Topo.MaxSegments = 620
+Topo.Spacing = 18
+Topo.MaxSegments = 720
 Topo.Levels = {-1.2, -0.8, -0.4, 0, 0.4, 0.8, 1.2}
 Topo.LineColor = C.purple
 Topo.Layer = H.Create("Frame", {
@@ -2507,10 +2507,10 @@ local function topoDrawSegment(x1, y1, x2, y2, levelIndex, count)
     local length = math.sqrt(dx * dx + dy * dy)
     if length < 0.2 then line.Visible = false return end
     local major = levelIndex % 3 == 1
-    line.Size = UDim2.fromOffset(length, major and 1.5 or 1)
+    line.Size = UDim2.fromOffset(length + 1, major and 2.0 or 1.4)
     line.Position = UDim2.fromOffset((x1 + x2) / 2, (y1 + y2) / 2)
     line.Rotation = math.deg(math.atan2(dy, dx))
-    line.BackgroundTransparency = major and 0.60 or 0.77
+    line.BackgroundTransparency = major and 0.53 or 0.71
     line.Visible = true
 end
 
@@ -2629,7 +2629,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v112", 11, C.muted
+    Sidebar, "universal hub v113", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -3871,7 +3871,7 @@ Sections.Commands = function()
                     H.StopFly()
                 end
             else
-                -- Invisible V112 flies using the independent visual rig.
+                -- Invisible V113 flies using the independent visual rig.
                 H.StopFly()
             end
 
@@ -6987,13 +6987,13 @@ _G.KHASTIFY_HUB_CLEANUP = function()
 end
 
 print("====================================")
-print("KHASTIFY'S UNIVERSAL HUB V112")
+print("KHASTIFY'S UNIVERSAL HUB V113")
 print("FRIENDS FILTER / INVISIBLE VISUAL UPDATE")
 print("FAVORITES SYSTEM ADDED")
 print("CHARMS ESP ADDED")
 print("SKELETON ESP ADDED")
 print("THROUGH-WALL ESP ENABLED")
-print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V112")
+print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V113")
 print("V53 MOVEMENT LAYOUT PRESERVED")
 print("CAMERA NAMETAGS SIZE 16")
 print("SPY SYSTEM PRESERVED")
