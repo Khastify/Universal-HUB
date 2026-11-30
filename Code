@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V114
+    KHASTIFY'S UNIVERSAL HUB V115
 
     NEW:
     - Favorites category
@@ -688,7 +688,7 @@ function H.Dash()
 end
 
 --==================================================
--- INVISIBLE V114 - INDEPENDENT CLIENT-SIDE AVATAR
+-- INVISIBLE V115 - INDEPENDENT CLIENT-SIDE AVATAR
 --==================================================
 
 local OFFSET = 11.5
@@ -2448,7 +2448,7 @@ H.Corner(Window, 17)
 H.Stroke(Window, C.border)
 
 --==================================================
--- V114: LOW-OVERHEAD TOPOGRAPHIC BACKGROUND
+-- V115: LOW-OVERHEAD TOPOGRAPHIC BACKGROUND
 -- Adapted from the supplied Python height-field / marching-squares
 -- concept. Pooled UI segments; no per-frame Instance allocation.
 --==================================================
@@ -2457,8 +2457,8 @@ Topo.Enabled = true
 Topo.Running = true
 Topo.Phase = 0
 Topo.FPS = 20
-Topo.Spacing = 18
-Topo.MaxSegments = 720
+Topo.Spacing = 14
+Topo.MaxSegments = 900
 Topo.Levels = {-1.2, -0.8, -0.4, 0, 0.4, 0.8, 1.2}
 Topo.LineColor = C.purple
 Topo.Layer = H.Create("Frame", {
@@ -2507,13 +2507,14 @@ local function topoDrawSegment(x1, y1, x2, y2, levelIndex, count)
     local length = math.sqrt(dx * dx + dy * dy)
     if length < 0.2 then line.Visible = false return end
     local major = levelIndex % 3 == 1
-    line.Size = UDim2.fromOffset(length + 1, major and 2.0 or 1.4)
+    line.Size = UDim2.fromOffset(length + 2, major and 2.0 or 1.4)
     line.Position = UDim2.fromOffset((x1 + x2) / 2, (y1 + y2) / 2)
     line.Rotation = math.deg(math.atan2(dy, dx))
     line.BackgroundTransparency = major and 0.53 or 0.71
     line.Visible = true
 end
 
+local TopoEdges = {{1,2},{2,3},{3,4},{4,1}}
 local function topoRender()
     if not Topo.Enabled or not Topo.Layer.Parent then return end
     local width, height = Window.AbsoluteSize.X, Window.AbsoluteSize.Y
@@ -2531,7 +2532,7 @@ local function topoRender()
         field[row + 1] = values
     end
     local used = 0
-    local edges = {{1,2},{2,3},{3,4},{4,1}}
+    local edges = TopoEdges
     for row = 1, rows do
         for col = 1, cols do
             local x, y = (col - 1) * spacing, (row - 1) * spacing
@@ -2629,7 +2630,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v114", 11, C.muted
+    Sidebar, "universal hub v115", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -3871,7 +3872,7 @@ Sections.Commands = function()
                     H.StopFly()
                 end
             else
-                -- Invisible V114 flies using the independent visual rig.
+                -- Invisible V115 flies using the independent visual rig.
                 H.StopFly()
             end
 
@@ -5697,13 +5698,172 @@ local function LarpStatus(message)
     end
 end
 
+-- Larp card drag controller. Dragging begins after a small movement
+-- threshold; normal taps still expand/collapse cards.
+local LarpDrag = {active = false, suppressClickUntil = 0}
+local function LarpDragCleanup()
+    if LarpDrag.ghost then
+        LarpDrag.ghost:Destroy()
+        LarpDrag.ghost = nil
+    end
+    LarpDrag.active = false
+    LarpDrag.pending = false
+    LarpDrag.item = nil
+end
+
+local function LarpDragBegin(item, card, input)
+    if LarpDrag.active or LarpDrag.pending then return end
+    LarpDrag.pending = true
+    LarpDrag.item = item
+    LarpDrag.card = card
+    LarpDrag.startY = input.Position.Y
+    LarpDrag.startX = input.Position.X
+    LarpDrag.pointerY = input.Position.Y
+    LarpDrag.pointerX = input.Position.X
+    LarpDrag.originY = card.AbsolutePosition.Y
+    LarpDrag.originX = card.AbsolutePosition.X
+    LarpDrag.targetIndex = nil
+end
+
+H.Bind(UIS.InputChanged, function(input)
+    if not LarpDrag.pending and not LarpDrag.active then return end
+    if input.UserInputType ~= Enum.UserInputType.MouseMovement
+        and input.UserInputType ~= Enum.UserInputType.Touch then return end
+    local drag = LarpDrag
+    drag.pointerY = input.Position.Y
+    drag.pointerX = input.Position.X
+    if not drag.active then
+        if math.abs(drag.pointerY - drag.startY) < 9 then return end
+        if not drag.card or not drag.card.Parent then
+            LarpDragCleanup()
+            return
+        end
+        drag.active = true
+        drag.suppressClickUntil = os.clock() + 0.4
+        local card = drag.card
+        local ghost = card:Clone()
+        ghost.Name = "LarpDragPreview"
+        ghost.Parent = Window
+        ghost.ZIndex = 35
+        ghost.LayoutOrder = 0
+        ghost.AnchorPoint = Vector2.zero
+        ghost.Size = UDim2.fromOffset(card.AbsoluteSize.X, card.AbsoluteSize.Y)
+        ghost.Position = UDim2.fromOffset(
+            drag.originX - Window.AbsolutePosition.X,
+            drag.originY - Window.AbsolutePosition.Y
+        )
+        -- Ghost is purely decorative; actual controls remain on the card.
+        for _, child in ipairs(ghost:GetDescendants()) do
+            if child:IsA("GuiObject") then
+                child.Active = false
+                child.ZIndex = math.max(child.ZIndex, 36)
+            end
+        end
+        ghost.Active = false
+        drag.ghost = ghost
+        card.Visible = false
+        H.Tween(ghost, {
+            BackgroundColor3 = C.selected,
+            Position = UDim2.fromOffset(
+                drag.originX - Window.AbsolutePosition.X,
+                drag.originY - Window.AbsolutePosition.Y - 3
+            )
+        }, 0.12)
+    end
+    local ghost = drag.ghost
+    if ghost and ghost.Parent then
+        ghost.Position = UDim2.fromOffset(
+            drag.originX - Window.AbsolutePosition.X
+                + (drag.pointerX - drag.startX),
+            drag.originY - Window.AbsolutePosition.Y
+                + (drag.pointerY - drag.startY)
+        )
+    end
+    local closest, closestDistance
+    for index, candidate in ipairs(LarpItems) do
+        for _, entry in ipairs(Entries) do
+            if entry.larpItem == candidate and entry.object
+                and entry.object.Parent and entry.object ~= drag.card
+                and entry.object.Visible then
+                local box = entry.object
+                local centerY = box.AbsolutePosition.Y + box.AbsoluteSize.Y / 2
+                local distance = math.abs(drag.pointerY - centerY)
+                if not closestDistance or distance < closestDistance then
+                    closest, closestDistance = index, distance
+                end
+                break
+            end
+        end
+    end
+    drag.targetIndex = closest
+end)
+
+H.Bind(UIS.InputEnded, function(input)
+    if input.UserInputType ~= Enum.UserInputType.MouseButton1
+        and input.UserInputType ~= Enum.UserInputType.Touch then return end
+    local drag = LarpDrag
+    if not drag.pending and not drag.active then return end
+    if not drag.active then
+        drag.pending = false
+        return
+    end
+    drag.pending = false
+    drag.suppressClickUntil = os.clock() + 0.4
+    local fromIndex
+    for index, candidate in ipairs(LarpItems) do
+        if candidate == drag.item then fromIndex = index break end
+    end
+    if fromIndex and drag.targetIndex and fromIndex ~= drag.targetIndex then
+        local moved = table.remove(LarpItems, fromIndex)
+        table.insert(LarpItems, drag.targetIndex, moved)
+        LarpSave()
+    end
+    local ghost = drag.ghost
+    local item = drag.item
+    local targetIndex
+    for index, candidate in ipairs(LarpItems) do
+        if candidate == item then targetIndex = index break end
+    end
+    -- Reorder actual layout immediately, but keep it hidden until the
+    -- floating card animates to its final slot.
+    if targetIndex then
+        for index, candidate in ipairs(LarpItems) do
+            for _, entry in ipairs(Entries) do
+                if entry.larpItem == candidate and entry.object
+                    and entry.object.Parent then
+                    entry.object.LayoutOrder = index
+                    break
+                end
+            end
+        end
+    end
+    local targetCard = drag.card
+    local finalX, finalY
+    if targetCard and targetCard.Parent then
+        targetCard.LayoutOrder = targetIndex or targetCard.LayoutOrder
+        finalX = targetCard.AbsolutePosition.X - Window.AbsolutePosition.X
+        finalY = targetCard.AbsolutePosition.Y - Window.AbsolutePosition.Y
+    end
+    if ghost and ghost.Parent and finalX and finalY then
+        H.Tween(ghost, {
+            Position = UDim2.fromOffset(finalX, finalY),
+            BackgroundColor3 = C.card
+        }, 0.22)
+    end
+    task.delay(0.23, function()
+        if targetCard and targetCard.Parent then targetCard.Visible = true end
+        LarpDragCleanup()
+    end)
+end)
+
 local function LarpRender()
     if Active ~= "Larp" then return end
+    if LarpDrag.ghost then LarpDragCleanup() end
     H.ClearList()
-    for _, item in ipairs(LarpItems) do
+    for index, item in ipairs(LarpItems) do
         local expanded = LarpExpanded[item.id] == true
         local isBodyPart = LarpBodyPartTypes[item.assetTypeId] ~= nil
-        local card = H.MakeCard(expanded and (isBodyPart and 120 or 352) or 78)
+        local card = H.MakeCard(expanded and (isBodyPart and 120 or 352) or 78, index)
         local headerClick = H.Create("TextButton", {
             Position = UDim2.fromOffset(0, 0),
             Size = UDim2.new(1, 0, 0, 78),
@@ -5733,83 +5893,22 @@ local function LarpRender()
         idLabel.Position = UDim2.fromOffset(78, 52)
         idLabel.Size = UDim2.new(1, -168, 0, 16)
 
-        -- Drag the grip to reorder Larp cards. The grip is separate
-        -- from the expand/collapse header and ON/OFF button.
-        local grip = H.Create("TextButton", {
-            Name = "ReorderGrip",
-            Position = UDim2.new(1, -151, 0, 24),
-            Size = UDim2.fromOffset(25, 30),
-            BackgroundTransparency = 1,
-            BorderSizePixel = 0,
-            Text = "≡",
-            TextColor3 = C.purple,
-            Font = Enum.Font.GothamBold,
-            TextSize = 22,
-            AutoButtonColor = false,
-            ZIndex = 6
-        }, card)
-        local dragging = false
-        local dragStartY = 0
-        local dragMoved = false
-        local targetIndex = nil
-        local function updateDrag(pointerY)
-            if not dragging or not card.Parent then return end
-            if math.abs(pointerY - dragStartY) > 5 then dragMoved = true end
-            if not dragMoved then return end
-            local destination = nil
-            local nearest = math.huge
-            for index, candidate in ipairs(LarpItems) do
-                for _, entry in ipairs(Entries) do
-                    if entry.larpItem == candidate and entry.object
-                        and entry.object.Parent and entry.object.Visible then
-                        local box = entry.object
-                        local centerY = box.AbsolutePosition.Y + box.AbsoluteSize.Y / 2
-                        local distance = math.abs(pointerY - centerY)
-                        if distance < nearest then
-                            nearest = distance
-                            destination = index
-                        end
-                        break
-                    end
-                end
-            end
-            targetIndex = destination
-            grip.TextColor3 = Color3.fromRGB(255, 255, 255)
-        end
-        H.Bind(grip.InputBegan, function(input)
-            if input.UserInputType == Enum.UserInputType.MouseButton1
-                or input.UserInputType == Enum.UserInputType.Touch then
-                dragging = true
-                dragMoved = false
-                targetIndex = nil
-                dragStartY = input.Position.Y
-            end
-        end)
-        H.Bind(UIS.InputChanged, function(input)
-            if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement
-                or input.UserInputType == Enum.UserInputType.Touch) then
-                updateDrag(input.Position.Y)
-            end
-        end)
-        H.Bind(UIS.InputEnded, function(input)
-            if not dragging then return end
+        -- Hold and move anywhere on the card's header to drag.
+        -- Sliders and ON/OFF controls remain independently clickable.
+        H.Bind(card.InputBegan, function(input)
             if input.UserInputType ~= Enum.UserInputType.MouseButton1
                 and input.UserInputType ~= Enum.UserInputType.Touch then return end
-            dragging = false
-            if not dragMoved or not targetIndex then
-                grip.TextColor3 = C.purple
-                return
+            -- Drag from anywhere on the card except interactive controls.
+            -- This keeps toggles, reset buttons, and adjustment sliders usable.
+            for _, hit in ipairs(UIS:GetGuiObjectsAtPosition(
+                input.Position.X, input.Position.Y)) do
+                if hit:IsDescendantOf(card) then
+                    if hit:IsA("TextButton") and hit ~= headerClick then return end
+                    if hit.Name == "ReorderGrip" then return end
+                    if hit:IsA("TextBox") then return end
+                end
             end
-            local fromIndex
-            for index, candidate in ipairs(LarpItems) do
-                if candidate == item then fromIndex = index break end
-            end
-            if fromIndex and fromIndex ~= targetIndex then
-                table.remove(LarpItems, fromIndex)
-                table.insert(LarpItems, targetIndex, item)
-                LarpSave()
-            end
-            LarpRender()
+            LarpDragBegin(item, card, input)
         end)
 
         local toggle = H.Create("TextButton", {
@@ -5864,6 +5963,7 @@ local function LarpRender()
             Rotation = expanded and 90 or 0
         }, card)
         local function toggleExpanded()
+            if os.clock() < LarpDrag.suppressClickUntil then return end
             local open = not (LarpExpanded[item.id] == true)
             LarpExpanded[item.id] = open
             H.Tween(arrow, {Rotation = open and 90 or 0})
@@ -7067,13 +7167,13 @@ _G.KHASTIFY_HUB_CLEANUP = function()
 end
 
 print("====================================")
-print("KHASTIFY'S UNIVERSAL HUB V114")
+print("KHASTIFY'S UNIVERSAL HUB V115")
 print("FRIENDS FILTER / INVISIBLE VISUAL UPDATE")
 print("FAVORITES SYSTEM ADDED")
 print("CHARMS ESP ADDED")
 print("SKELETON ESP ADDED")
 print("THROUGH-WALL ESP ENABLED")
-print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V114")
+print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V115")
 print("V53 MOVEMENT LAYOUT PRESERVED")
 print("CAMERA NAMETAGS SIZE 16")
 print("SPY SYSTEM PRESERVED")
