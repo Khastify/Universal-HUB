@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V105
+    KHASTIFY'S UNIVERSAL HUB V106
 
     NEW:
     - Favorites category
@@ -244,11 +244,18 @@ function H.DrawServers(parent, color)
 end
 
 function H.DrawLarp(parent, color)
-    -- A clean diamond using the same 8-unit rounded strokes as other icons.
-    H.IconLine(parent, 60, 12, 105, 60, color, 8)
-    H.IconLine(parent, 105, 60, 60, 108, color, 8)
-    H.IconLine(parent, 60, 108, 15, 60, color, 8)
-    H.IconLine(parent, 15, 60, 60, 12, color, 8)
+    -- Faceted cut gemstone; stroke width matches the existing sidebar icons.
+    local thickness = 8
+    H.IconLine(parent, 30, 29, 90, 29, color, thickness)
+    H.IconLine(parent, 30, 29, 12, 53, color, thickness)
+    H.IconLine(parent, 90, 29, 108, 53, color, thickness)
+    H.IconLine(parent, 12, 53, 60, 104, color, thickness)
+    H.IconLine(parent, 108, 53, 60, 104, color, thickness)
+    H.IconLine(parent, 12, 53, 108, 53, color, thickness)
+    H.IconLine(parent, 30, 29, 45, 53, color, thickness)
+    H.IconLine(parent, 90, 29, 75, 53, color, thickness)
+    H.IconLine(parent, 45, 53, 60, 104, color, thickness)
+    H.IconLine(parent, 75, 53, 60, 104, color, thickness)
 end
 
 local IconDrawers = {
@@ -681,7 +688,7 @@ function H.Dash()
 end
 
 --==================================================
--- INVISIBLE V105 - INDEPENDENT CLIENT-SIDE AVATAR
+-- INVISIBLE V106 - INDEPENDENT CLIENT-SIDE AVATAR
 --==================================================
 
 local OFFSET = 11.5
@@ -2468,7 +2475,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v105", 11, C.muted
+    Sidebar, "universal hub v106", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -3497,13 +3504,14 @@ function H.ESPFeature(name, key, setter)
     local arrow = H.Create("TextButton", {Position=UDim2.new(1,-30,0,18),Size=UDim2.fromOffset(25,28),BackgroundTransparency=1,Text="›",TextColor3=C.purple,TextSize=25,Font=Enum.Font.GothamMedium,Rotation=0,AutoButtonColor=false},card)
     local _,_,savedBrightness=ESPColors[key]:ToHSV()
     ESPBrightness[key]=savedBrightness
-    local picker = H.Create("Frame", {Position=UDim2.fromOffset(13,69),Size=UDim2.new(1,-26,0,203),BackgroundTransparency=1,Visible=false},card)
-    local caption=H.Label(picker,"ESP COLOR GRADIENT",11,C.muted,true)
+    local picker = H.Create("Frame", {Position=UDim2.fromOffset(13,69),Size=UDim2.new(1,-26,0,0),BackgroundTransparency=1,Visible=false,ClipsDescendants=true},card)
+    local pickerContents = H.Create("Frame", {Size=UDim2.new(1,0,0,203),BackgroundTransparency=1},picker)
+    local caption=H.Label(pickerContents,"ESP COLOR GRADIENT",11,C.muted,true)
     caption.Size=UDim2.new(1,-80,0,18)
-    local preview=H.Create("Frame",{Position=UDim2.new(1,-30,0,0),Size=UDim2.fromOffset(28,18),BackgroundColor3=ESPColors[key],BorderSizePixel=0},picker)
+    local preview=H.Create("Frame",{Position=UDim2.new(1,-30,0,0),Size=UDim2.fromOffset(28,18),BackgroundColor3=ESPColors[key],BorderSizePixel=0},pickerContents)
     H.Corner(preview,4)
     H.Stroke(preview,C.border,1)
-    local grid=H.Create("Frame",{Position=UDim2.fromOffset(0,24),Size=UDim2.new(1,0,0,105),BackgroundTransparency=1},picker)
+    local grid=H.Create("Frame",{Position=UDim2.fromOffset(0,24),Size=UDim2.new(1,0,0,105),BackgroundTransparency=1},pickerContents)
     local gridLayout=H.Create("UIGridLayout",{
         CellSize=UDim2.new(1/ESPGridColumns,-1,0,11),
         CellPadding=UDim2.fromOffset(1,1),
@@ -3516,7 +3524,7 @@ function H.ESPFeature(name, key, setter)
         Text="",PlaceholderText="#9D5BFF",PlaceholderColor3=C.faint,
         TextColor3=C.text,Font=Enum.Font.GothamMedium,TextSize=12,
         ClearTextOnFocus=false,TextXAlignment=Enum.TextXAlignment.Center
-    },picker)
+    },pickerContents)
     H.Corner(hexInput,6)
     H.Stroke(hexInput,C.border,1)
     local hexLabel=H.Label(picker,"HEX",10,C.muted,true)
@@ -3563,7 +3571,7 @@ function H.ESPFeature(name, key, setter)
     local brightnessTrack=H.Create("Frame",{
         Position=UDim2.new(0,92,0,143),Size=UDim2.new(1,-92,0,7),
         BackgroundColor3=Color3.new(1,1,1),BorderSizePixel=0
-    },picker)
+    },pickerContents)
     H.Corner(brightnessTrack,4)
     local shade=H.Create("UIGradient",{
         Color=ColorSequence.new(Color3.new(0,0,0),Color3.new(1,1,1))
@@ -3623,11 +3631,12 @@ function H.ESPFeature(name, key, setter)
     local expanded=false
     local function SetExpanded(value)
         expanded=value
-        if value then picker.Visible = true end
-        H.Tween(arrow, {Rotation=value and 90 or 0, TextColor3=C.purple}, 0.2)
-        H.Tween(card,{Size=UDim2.new(1,0,0,value and 283 or 63)},0.2)
+        if value then picker.Visible=true end
+        H.Tween(arrow, {Rotation=value and 90 or 0, TextColor3=C.purple}, 0.22)
+        H.Tween(card,{Size=UDim2.new(1,0,0,value and 283 or 63)},0.22)
+        H.Tween(picker,{Size=UDim2.new(1,-26,0,value and 203 or 0)},0.22)
         if not value then
-            task.delay(0.2, function()
+            task.delay(0.23,function()
                 if not expanded and picker.Parent then picker.Visible=false end
             end)
         end
@@ -3706,7 +3715,7 @@ Sections.Commands = function()
                     H.StopFly()
                 end
             else
-                -- Invisible V105 flies using the independent visual rig.
+                -- Invisible V106 flies using the independent visual rig.
                 H.StopFly()
             end
 
@@ -4340,8 +4349,8 @@ function H.MakePlayerCard(player, order)
     local function Expand(open)
         data.expanded = open
 
-        local color = open and C.selected or C.card
-        local buttonColor = open and C.card or C.selected
+        local color = C.card
+        local buttonColor = C.hover
 
         tp.BackgroundColor3 = buttonColor
         mosquito.BackgroundColor3 = buttonColor
@@ -4694,7 +4703,7 @@ function H.ServerCard(server, index, current)
     population.Position = UDim2.fromOffset(37, 34)
     population.Size = UDim2.new(1, -85, 0, 19)
 
-    local arrow = H.Label(card, "›", 24, C.muted)
+    local arrow = H.Label(card, "›", 24, C.purple)
     arrow.Position = UDim2.new(1, -32, 0, 16)
     arrow.Size = UDim2.fromOffset(20, 32)
     arrow.TextXAlignment = Enum.TextXAlignment.Center
@@ -5199,6 +5208,7 @@ local function LarpRestoreBodyPart(item)
     if not item._bodyChanges then return end
     for _, change in ipairs(item._bodyChanges) do
         if change.overlay then pcall(function() change.overlay:Destroy() end) end
+        if change.mesh then pcall(function() change.mesh:Destroy() end) end
         if change.part and change.part.Parent then
             pcall(function()
                 change.part.LocalTransparencyModifier = change.transparency
@@ -5206,6 +5216,7 @@ local function LarpRestoreBodyPart(item)
         end
     end
     item._bodyChanges = nil
+    item._bodyCharacter = nil
 end
 
 local function LarpLoadBodyPart(item)
@@ -5213,16 +5224,16 @@ local function LarpLoadBodyPart(item)
     if not character then return false, "Character not ready" end
     if item._bodyCharacter == character and item._bodyChanges then return true end
     LarpRestoreBodyPart(item)
+
     local category = LarpBodyPartTypes[item.assetTypeId]
     if not category or category == "Face" then
-        return false, "This body-part type is not yet supported"
+        return false, "Unsupported body-part type"
     end
-
     local assets
-    local success, result = pcall(function()
+    local ok, result = pcall(function()
         return game:GetObjects("rbxassetid://" .. tostring(item.id))
     end)
-    if success and type(result) == "table" and #result > 0 then
+    if ok and type(result) == "table" and #result > 0 then
         assets = result
     else
         local loaded, container = pcall(function()
@@ -5231,30 +5242,52 @@ local function LarpLoadBodyPart(item)
         if loaded and container then assets = {container} end
     end
     if not assets then
-        return false, "Body-part asset cannot be loaded by this client"
+        if category == "Head" and item.id == 134082579 then
+            assets = {}
+        else
+            return false, "3D body-part asset unavailable on this client"
+        end
     end
 
-    local sourceParts, anyMesh, characterMesh = {}, nil, nil
-    local function examine(part)
-        if part:IsA("MeshPart") or part:IsA("Part") then
-            sourceParts[part.Name] = part
-            if part:IsA("MeshPart") or part:FindFirstChildWhichIsA("SpecialMesh") then
-                anyMesh = anyMesh or part
-            end
-        elseif part:IsA("CharacterMesh") then
-            characterMesh = characterMesh or part
+    local sourceParts, meshes = {}, {}
+    local characterMeshes = {}
+    local function inspect(obj)
+        if obj:IsA("MeshPart") or (obj:IsA("BasePart")
+            and obj:FindFirstChildWhichIsA("SpecialMesh")) then
+            sourceParts[obj.Name] = obj
+            table.insert(meshes, obj)
+        elseif obj:IsA("CharacterMesh") then
+            table.insert(characterMeshes, obj)
+        elseif obj:IsA("SpecialMesh") and not obj.Parent:IsA("BasePart") then
+            table.insert(meshes, obj)
         end
     end
     for _, asset in ipairs(assets) do
-        examine(asset)
-        for _, descendant in ipairs(asset:GetDescendants()) do examine(descendant) end
+        inspect(asset)
+        for _, descendant in ipairs(asset:GetDescendants()) do inspect(descendant) end
     end
 
     local changes = {}
     local names = LarpBodyPartNames[category] or {}
+    local targetParts = {}
+    for _, name in ipairs(names) do
+        local part = character:FindFirstChild(name)
+        if part and part:IsA("BasePart") then table.insert(targetParts, part) end
+    end
+
     local function preview(target, source)
-        if not target or not target:IsA("BasePart") or not source then return end
-        local overlay = source:Clone()
+        if not target or not source then return false end
+        local overlay
+        if source:IsA("BasePart") then
+            overlay = source:Clone()
+        elseif source:IsA("SpecialMesh") then
+            overlay = Instance.new("Part")
+            overlay.Size = target.Size
+            overlay.Transparency = 0
+            overlay.Color = target.Color
+            source:Clone().Parent = overlay
+        end
+        if not overlay then return false end
         overlay.Name = "KHASTIFY_LocalBodyPreview_" .. target.Name
         overlay.Anchored = false
         overlay.CanCollide = false
@@ -5263,6 +5296,8 @@ local function LarpLoadBodyPart(item)
         overlay.Massless = true
         overlay.Size = target.Size
         overlay.CFrame = target.CFrame
+        overlay.Transparency = 0
+        overlay.LocalTransparencyModifier = 0
         overlay.Parent = character
         local weld = Instance.new("WeldConstraint")
         weld.Part0 = target
@@ -5273,37 +5308,62 @@ local function LarpLoadBodyPart(item)
             transparency = target.LocalTransparencyModifier
         })
         target.LocalTransparencyModifier = 1
+        return true
     end
 
-    for _, name in ipairs(names) do
-        local target = character:FindFirstChild(name)
-        local source = sourceParts[name]
-        -- Many catalog body-part assets contain a single named MeshPart,
-        -- rather than an entire R15 limb model.
-        if not source and anyMesh and (category == "Head" or #names == 1) then
-            source = anyMesh
+    for i, target in ipairs(targetParts) do
+        local source = sourceParts[target.Name]
+        if not source and #meshes == #targetParts then source = meshes[i] end
+        if not source and #meshes == 1 then source = meshes[1] end
+        if source then preview(target, source) end
+    end
+
+    -- R6 catalog limbs frequently contain CharacterMesh rather than a
+    -- MeshPart. Apply its mesh locally to the existing R6 character.
+    if #changes == 0 and #characterMeshes > 0 then
+        local humanoid = character:FindFirstChildOfClass("Humanoid")
+        if humanoid and humanoid.RigType == Enum.HumanoidRigType.R6 then
+            for _, source in ipairs(characterMeshes) do
+                local mesh = source:Clone()
+                mesh.Name = "KHASTIFY_LocalCharacterMesh"
+                mesh.Parent = character
+                table.insert(changes, {mesh = mesh})
+            end
         end
-        if target and source then preview(target, source) end
-    end
-
-    -- Single-part heads and single-mesh limbs can be represented locally.
-    -- A multi-segment R15 limb needs matching segments to avoid overlays
-    -- that distort the user's existing arm/leg geometry.
-    if #changes == 0 and anyMesh then
-        local targetName = category == "Head" and "Head" or names[1]
-        preview(character:FindFirstChild(targetName), anyMesh)
     end
 
     for _, asset in ipairs(assets) do pcall(function() asset:Destroy() end) end
+    -- The official Headless Head is intentionally an empty visual asset.
+    -- Its local preview hides the existing head rather than adding a mesh.
+    if #changes == 0 and category == "Head" and item.id == 134082579 then
+        local head = character:FindFirstChild("Head")
+        if head and head:IsA("BasePart") then
+            table.insert(changes, {
+                part = head,
+                transparency = head.LocalTransparencyModifier
+            })
+            head.LocalTransparencyModifier = 1
+        end
+    end
     if #changes == 0 then
-        return false, characterMesh and
-            "This body part uses CharacterMesh; local mesh replacement unavailable" or
-            "No compatible 3D body-part mesh found in this asset"
+        return false, "No compatible mesh found (R15 bundles may require a complete rig)"
     end
     item._bodyCharacter = character
     item._bodyChanges = changes
     return true
 end
+
+H.Bind(Run.RenderStepped, function()
+    for _, item in ipairs(LarpItems) do
+        if item.enabled and item._bodyChanges then
+            for _, change in ipairs(item._bodyChanges) do
+                if change.part and change.part.Parent then
+                    change.part.LocalTransparencyModifier = 1
+                end
+            end
+        end
+    end
+end)
 
 local function LarpLoadAccessory(item)
     if LarpBodyPartTypes[item.assetTypeId] then
@@ -6696,13 +6756,13 @@ _G.KHASTIFY_HUB_CLEANUP = function()
 end
 
 print("====================================")
-print("KHASTIFY'S UNIVERSAL HUB V105")
+print("KHASTIFY'S UNIVERSAL HUB V106")
 print("FRIENDS FILTER / INVISIBLE VISUAL UPDATE")
 print("FAVORITES SYSTEM ADDED")
 print("CHARMS ESP ADDED")
 print("SKELETON ESP ADDED")
 print("THROUGH-WALL ESP ENABLED")
-print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V105")
+print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V106")
 print("V53 MOVEMENT LAYOUT PRESERVED")
 print("CAMERA NAMETAGS SIZE 16")
 print("SPY SYSTEM PRESERVED")
