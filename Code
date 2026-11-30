@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V140
+    KHASTIFY'S UNIVERSAL HUB V141
 
     NEW:
     - Favorites category
@@ -2812,7 +2812,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v140", 11, C.muted
+    Sidebar, "universal hub v141", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -6715,11 +6715,11 @@ end
 -- Restore each enabled 3D asset independently.  One slow catalog request
 -- must not block the other accessories from appearing on the avatar.
 -- The actual mesh, attachment weld, and saved offsets are unchanged.
--- V140: A new character invalidates all previous attachment bookkeeping.
+-- V141: A new character invalidates all previous attachment bookkeeping.
 -- Keep enabled preferences untouched; only clear references to the old rig.
-local LarpRestoreGeneration = 0
-local LarpDeathSnapshot = nil
-local LarpDeathConnection = nil
+H.LarpRestoreGeneration = 0
+H.LarpDeathSnapshot = nil
+H.LarpDeathConnection = nil
 
 local function LarpCaptureDeath(character)
     if not Alive or LP.Character ~= character then return end
@@ -6737,30 +6737,30 @@ local function LarpCaptureDeath(character)
         item._restoreCharacter = nil
         item._restoreBusy = false
     end
-    LarpDeathSnapshot = snapshot
-    LarpRestoreGeneration += 1
+    H.LarpDeathSnapshot = snapshot
+    H.LarpRestoreGeneration += 1
 end
 
 local function LarpBindDeath(character)
-    if LarpDeathConnection then
-        LarpDeathConnection:Disconnect()
-        LarpDeathConnection = nil
+    if H.LarpDeathConnection then
+        H.LarpDeathConnection:Disconnect()
+        H.LarpDeathConnection = nil
     end
     local humanoid = character:FindFirstChildOfClass("Humanoid")
         or character:WaitForChild("Humanoid", 10)
     if not humanoid or not Alive or LP.Character ~= character then return end
-    LarpDeathConnection = humanoid.Died:Connect(function()
+    H.LarpDeathConnection = humanoid.Died:Connect(function()
         LarpCaptureDeath(character)
     end)
 end
 
 local function LarpPrepareCharacter(character)
     if not character or LarpCharacter() ~= character then return end
-    LarpRestoreGeneration += 1
+    H.LarpRestoreGeneration += 1
     for _, item in ipairs(LarpItems) do
         item._restoreCharacter = nil
         item._restoreBusy = false
-        item._restoreGeneration = LarpRestoreGeneration
+        item._restoreGeneration = H.LarpRestoreGeneration
         if item.instance and item.instance.Parent ~= character then
             pcall(function() item.instance:Destroy() end)
             item.instance = nil
@@ -6776,7 +6776,7 @@ function H.LarpRestoreFast(expectedCharacter)
     if not Alive then return end
     local character = expectedCharacter or LarpCharacter()
     if not character or LarpCharacter() ~= character then return end
-    local generation = LarpRestoreGeneration
+    local generation = H.LarpRestoreGeneration
     for _, item in ipairs(LarpItems) do
         local validAccessory = item.instance and item.instance.Parent == character
         local validBody = item._bodyCharacter == character and item._bodyChanges
@@ -6787,15 +6787,15 @@ function H.LarpRestoreFast(expectedCharacter)
                 local humanoid = character:FindFirstChildOfClass("Humanoid")
                     or character:WaitForChild("Humanoid", 10)
                 if not humanoid or not Alive or not item.enabled
-                    or LarpCharacter() ~= character or generation ~= LarpRestoreGeneration then
-                    if generation == LarpRestoreGeneration then item._restoreBusy = false end
+                    or LarpCharacter() ~= character or generation ~= H.LarpRestoreGeneration then
+                    if generation == H.LarpRestoreGeneration then item._restoreBusy = false end
                     return
                 end
                 for attempt = 1, 8 do
                     if not Alive or not item.enabled or LarpCharacter() ~= character
-                        or generation ~= LarpRestoreGeneration then break end
+                        or generation ~= H.LarpRestoreGeneration then break end
                     local ok, success, err = pcall(LarpLoadAccessory, item)
-                    if generation ~= LarpRestoreGeneration then break end
+                    if generation ~= H.LarpRestoreGeneration then break end
                     if ok and success then
                         local verified = LarpBodyPartTypes[item.assetTypeId]
                             and item._bodyCharacter == character and item._bodyChanges
@@ -6811,7 +6811,7 @@ function H.LarpRestoreFast(expectedCharacter)
                         task.wait(math.min(0.15 * attempt, 0.75))
                     end
                 end
-                if generation == LarpRestoreGeneration then item._restoreBusy = false end
+                if generation == H.LarpRestoreGeneration then item._restoreBusy = false end
             end)
         end
     end
@@ -7218,32 +7218,32 @@ end)
 -- DRAGGING
 --==================================================
 
-local Dragging = false
-local DragStart
-local StartPosition
+H.Dragging = false
+H.DragStart = nil
+H.StartPosition = nil
 
 H.Bind(Topbar.InputBegan, function(input)
     if input.UserInputType ==
         Enum.UserInputType.MouseButton1 then
 
-        Dragging = true
-        DragStart = input.Position
-        StartPosition = Window.Position
+        H.Dragging = true
+        H.DragStart = input.Position
+        H.StartPosition = Window.Position
     end
 end)
 
 H.Bind(UIS.InputChanged, function(input)
-    if Dragging
+    if H.Dragging
         and input.UserInputType ==
         Enum.UserInputType.MouseMovement then
 
-        local delta = input.Position - DragStart
+        local delta = input.Position - H.DragStart
 
         Window.Position = UDim2.new(
-            StartPosition.X.Scale,
-            StartPosition.X.Offset + delta.X,
-            StartPosition.Y.Scale,
-            StartPosition.Y.Offset + delta.Y
+            H.StartPosition.X.Scale,
+            H.StartPosition.X.Offset + delta.X,
+            H.StartPosition.Y.Scale,
+            H.StartPosition.Y.Offset + delta.Y
         )
     end
 end)
@@ -7251,9 +7251,9 @@ end)
 H.Bind(UIS.InputEnded, function(input)
     if input.UserInputType ==
         Enum.UserInputType.MouseButton1
-        and Dragging then
+        and H.Dragging then
 
-        Dragging = false
+        H.Dragging = false
 
         local camera = workspace.CurrentCamera
 
@@ -7663,13 +7663,13 @@ H.Bind(LP.CharacterAdded, function(c)
         end
     end
 
-    -- V140: on respawn, rebuild the exact loadout saved at death.
+    -- V141: on respawn, rebuild the exact loadout saved at death.
     -- The normal startup path remains unchanged when there was no death.
     if Alive and LP.Character == c then
         LarpPrepareCharacter(c)
     end
-    local deathSnapshot = LarpDeathSnapshot
-    LarpDeathSnapshot = nil
+    local deathSnapshot = H.LarpDeathSnapshot
+    H.LarpDeathSnapshot = nil
     -- Start as soon as the new humanoid exists, just like startup.
     H.LarpRestoreFast(c)
 
@@ -7863,7 +7863,7 @@ _G.KHASTIFY_HUB_CLEANUP = function()
 end
 
 print("====================================")
-print("KHASTIFY'S UNIVERSAL HUB V140")
+print("KHASTIFY'S UNIVERSAL HUB V141")
 print("FRIENDS FILTER / INVISIBLE VISUAL UPDATE")
 print("FAVORITES SYSTEM ADDED")
 print("CHARMS ESP ADDED")
