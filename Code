@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V94
+    KHASTIFY'S UNIVERSAL HUB V95
 
     NEW:
     - Favorites category
@@ -243,7 +243,19 @@ function H.DrawServers(parent, color)
     Rack(66)
 end
 
+function H.DrawLarp(parent, color)
+    local symbol = H.Create("TextLabel", {
+        Size = UDim2.fromScale(1, 1),
+        BackgroundTransparency = 1,
+        Text = "$",
+        Font = Enum.Font.GothamBold,
+        TextScaled = true,
+        TextColor3 = color
+    }, parent)
+end
+
 local IconDrawers = {
+    larp = H.DrawLarp,
     commands = H.DrawCommands,
     players = H.DrawPlayers,
     servers = H.DrawServers
@@ -672,7 +684,7 @@ function H.Dash()
 end
 
 --==================================================
--- INVISIBLE V94 - INDEPENDENT CLIENT-SIDE AVATAR
+-- INVISIBLE V95 - INDEPENDENT CLIENT-SIDE AVATAR
 --==================================================
 
 local OFFSET = 11.5
@@ -2459,7 +2471,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v94", 11, C.muted
+    Sidebar, "universal hub v95", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -2680,6 +2692,7 @@ H.Bind(
 local Navigation = {
     {"Commands", "commands"},
     {"Players", "players"},
+    {"Larp", "larp"},
     {"Servers", "servers"},
     {"Settings", "settings"}
 }
@@ -3686,7 +3699,7 @@ Sections.Commands = function()
                     H.StopFly()
                 end
             else
-                -- Invisible V94 flies using the independent visual rig.
+                -- Invisible V95 flies using the independent visual rig.
                 H.StopFly()
             end
 
@@ -4992,6 +5005,301 @@ end
 -- SERVERS PAGE
 --==================================================
 
+
+--==================================================
+-- LARP: LOCAL ACCESSORY COLLECTION
+--==================================================
+
+local MarketplaceService = game:GetService("MarketplaceService")
+local InsertService = game:GetService("InsertService")
+local LarpItems = {}
+local LarpBusy = {}
+local LarpControls
+local LarpModal
+
+local function LarpCharacter()
+    if InvisibleActive and VisualAvatar and VisualAvatar.Parent then
+        return VisualAvatar
+    end
+    return LP.Character
+end
+
+local function LarpRemove(item)
+    if item.instance then
+        pcall(function() item.instance:Destroy() end)
+        item.instance = nil
+    end
+    item.enabled = false
+end
+
+local function LarpApply(item)
+    LarpRemove(item)
+    local character = LarpCharacter()
+    local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+    if not humanoid then return false, "Character not ready" end
+
+    -- LoadAsset is not granted in every experience/executor. If it is
+    -- unavailable, fail visibly rather than claiming the accessory loaded.
+    local ok, container = pcall(function()
+        return InsertService:LoadAsset(item.id)
+    end)
+    if not ok or not container then
+        ok, container = pcall(function()
+            local assets = game:GetObjects("rbxassetid://" .. item.id)
+            local model = Instance.new("Model")
+            for _, asset in ipairs(assets) do asset.Parent = model end
+            return model
+        end)
+    end
+    if not ok or not container then
+        return false, "Accessory asset unavailable in this game"
+    end
+    local accessory = container:FindFirstChildWhichIsA("Accessory", true)
+    if not accessory then
+        container:Destroy()
+        return false, "Asset is not a wearable accessory"
+    end
+    accessory.Parent = nil
+    container:Destroy()
+    local attached, err = pcall(function()
+        humanoid:AddAccessory(accessory)
+    end)
+    if not attached then
+        accessory:Destroy()
+        return false, tostring(err)
+    end
+    -- The accessory is attached only to the local rig; no remote
+    -- appearance changes are requested.
+    item.instance = accessory
+    item.enabled = true
+    return true
+end
+
+local function LarpStatus(message)
+    if LarpControls and LarpControls.status and LarpControls.status.Parent then
+        LarpControls.status.Text = message
+    end
+end
+
+local function LarpRender()
+    if Active ~= "Larp" then return end
+    H.ClearList()
+    for _, item in ipairs(LarpItems) do
+        local card = H.MakeCard(78)
+        local icon = H.Create("ImageLabel", {
+            Position = UDim2.fromOffset(10, 10),
+            Size = UDim2.fromOffset(58, 58),
+            BackgroundColor3 = C.bg,
+            BorderSizePixel = 0,
+            Image = "rbxthumb://type=Asset&id=" .. item.id .. "&w=150&h=150"
+        }, card)
+        H.Corner(icon, 7)
+        local title = H.Label(card, item.name, 13, C.text, true)
+        title.Position = UDim2.fromOffset(78, 9)
+        title.Size = UDim2.new(1, -168, 0, 21)
+        title.TextTruncate = Enum.TextTruncate.AtEnd
+        local creator = H.Label(card, item.creator, 11, C.muted)
+        creator.Position = UDim2.fromOffset(78, 31)
+        creator.Size = UDim2.new(1, -168, 0, 17)
+        creator.TextTruncate = Enum.TextTruncate.AtEnd
+        local idLabel = H.Label(card, tostring(item.id), 10, C.faint)
+        idLabel.Position = UDim2.fromOffset(78, 52)
+        idLabel.Size = UDim2.new(1, -168, 0, 16)
+        local toggle = H.Create("TextButton", {
+            Position = UDim2.new(1, -87, 0.5, -15),
+            Size = UDim2.fromOffset(76, 30),
+            Text = item.enabled and "ON" or "OFF",
+            TextColor3 = C.text,
+            Font = Enum.Font.GothamBold,
+            TextSize = 12,
+            BackgroundColor3 = item.enabled and C.purple or C.hover,
+            BorderSizePixel = 0,
+            AutoButtonColor = false
+        }, card)
+        H.Corner(toggle, 8)
+        H.Bind(toggle.MouseButton1Click, function()
+            if item.enabled then
+                LarpRemove(item)
+            else
+                local ok, err = LarpApply(item)
+                if not ok then LarpStatus(err) end
+            end
+            LarpRender()
+            H.Filter()
+        end)
+        H.AddEntry(card, item.name .. " " .. item.creator .. " " .. item.id, "All")
+    end
+    H.Filter()
+end
+
+local function LarpCloseModal()
+    if LarpModal then LarpModal:Destroy(); LarpModal = nil end
+end
+
+local function LarpPrompt()
+    LarpCloseModal()
+    local overlay = H.Create("Frame", {
+        Size = UDim2.fromScale(1, 1),
+        BackgroundColor3 = Color3.fromRGB(4, 4, 8),
+        BackgroundTransparency = 0.25,
+        BorderSizePixel = 0,
+        ZIndex = 50
+    }, Window)
+    LarpModal = overlay
+    local panel = H.Create("Frame", {
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        Position = UDim2.fromScale(0.5, 0.5),
+        Size = UDim2.fromOffset(300, 160),
+        BackgroundColor3 = C.card,
+        BorderSizePixel = 0,
+        ZIndex = 51
+    }, overlay)
+    H.Corner(panel, 12)
+    H.Stroke(panel, C.border)
+    local heading = H.Label(panel, "Add accessory ID", 15, C.text, true)
+    heading.Position = UDim2.fromOffset(15, 12)
+    heading.Size = UDim2.new(1, -30, 0, 25)
+    heading.ZIndex = 52
+    local input = H.Create("TextBox", {
+        Position = UDim2.fromOffset(15, 48),
+        Size = UDim2.new(1, -30, 0, 37),
+        BackgroundColor3 = C.bg,
+        BorderSizePixel = 0,
+        PlaceholderText = "Enter Roblox accessory ID",
+        Text = "",
+        TextColor3 = C.text,
+        PlaceholderColor3 = C.faint,
+        Font = Enum.Font.Gotham,
+        TextSize = 13,
+        ClearTextOnFocus = false,
+        ZIndex = 52
+    }, panel)
+    H.Corner(input, 7)
+    local feedback = H.Label(panel, "", 10, C.muted)
+    feedback.Position = UDim2.fromOffset(15, 87)
+    feedback.Size = UDim2.new(1, -30, 0, 17)
+    feedback.ZIndex = 52
+    local cancel = H.Create("TextButton", {
+        Position = UDim2.fromOffset(15, 113),
+        Size = UDim2.fromOffset(126, 32),
+        BackgroundColor3 = C.hover,
+        Text = "Cancel", TextColor3 = C.text,
+        Font = Enum.Font.GothamBold, TextSize = 12,
+        BorderSizePixel = 0, ZIndex = 52
+    }, panel)
+    H.Corner(cancel, 7)
+    local add = H.Create("TextButton", {
+        Position = UDim2.fromOffset(157, 113),
+        Size = UDim2.fromOffset(128, 32),
+        BackgroundColor3 = C.purple,
+        Text = "Add", TextColor3 = C.text,
+        Font = Enum.Font.GothamBold, TextSize = 12,
+        BorderSizePixel = 0, ZIndex = 52
+    }, panel)
+    H.Corner(add, 7)
+    H.Bind(cancel.MouseButton1Click, LarpCloseModal)
+    H.Bind(add.MouseButton1Click, function()
+        local id = tonumber(input.Text:match("^%s*(%d+)%s*$"))
+        if not id or id < 1 then
+            feedback.Text = "Enter a valid numeric asset ID"
+            return
+        end
+        for _, item in ipairs(LarpItems) do
+            if item.id == id then
+                feedback.Text = "This accessory is already added"
+                return
+            end
+        end
+        if LarpBusy[id] then return end
+        LarpBusy[id] = true
+        feedback.Text = "Checking accessory..."
+        task.spawn(function()
+            local ok, info = pcall(function()
+                return MarketplaceService:GetProductInfo(id, Enum.InfoType.Asset)
+            end)
+            LarpBusy[id] = nil
+            if not overlay.Parent then return end
+            if not ok or not info or not info.Name
+                or (info.AssetTypeId ~= 8 and info.AssetTypeId ~= 41
+                and info.AssetTypeId ~= 42 and info.AssetTypeId ~= 43
+                and info.AssetTypeId ~= 44 and info.AssetTypeId ~= 45
+                and info.AssetTypeId ~= 46 and info.AssetTypeId ~= 47
+                and info.AssetTypeId ~= 57 and info.AssetTypeId ~= 58
+                and info.AssetTypeId ~= 64 and info.AssetTypeId ~= 65
+                and info.AssetTypeId ~= 66 and info.AssetTypeId ~= 67
+                and info.AssetTypeId ~= 68 and info.AssetTypeId ~= 69
+                and info.AssetTypeId ~= 70 and info.AssetTypeId ~= 71
+                and info.AssetTypeId ~= 72 and info.AssetTypeId ~= 73
+                and info.AssetTypeId ~= 74 and info.AssetTypeId ~= 75
+                and info.AssetTypeId ~= 76 and info.AssetTypeId ~= 77) then
+                feedback.Text = "Invalid ID or not an accessory"
+                return
+            end
+            table.insert(LarpItems, {
+                id = id,
+                name = info.Name,
+                creator = (info.Creator and info.Creator.Name) or "Unknown",
+                enabled = false
+            })
+            LarpCloseModal()
+            LarpRender()
+        end)
+    end)
+end
+
+local function LarpBuildControls()
+    if LarpControls and LarpControls.frame then
+        LarpControls.frame:Destroy()
+    end
+    local bar = H.Create("Frame", {
+        Position = UDim2.fromOffset(17, 132),
+        Size = UDim2.new(1, -34, 0, 35),
+        BackgroundTransparency = 1,
+        BorderSizePixel = 0
+    }, Main)
+    local plus = H.Create("TextButton", {
+        Size = UDim2.fromOffset(38, 31),
+        Position = UDim2.fromOffset(0, 2),
+        BackgroundColor3 = C.card,
+        Text = "+", TextColor3 = C.purple,
+        Font = Enum.Font.GothamBold, TextSize = 22,
+        BorderSizePixel = 0
+    }, bar)
+    H.Corner(plus, 8)
+    local minus = H.Create("TextButton", {
+        AnchorPoint = Vector2.new(1, 0),
+        Position = UDim2.new(1, 0, 0, 2),
+        Size = UDim2.fromOffset(38, 31),
+        BackgroundColor3 = C.card,
+        Text = "−", TextColor3 = C.muted,
+        Font = Enum.Font.GothamBold, TextSize = 22,
+        BorderSizePixel = 0
+    }, bar)
+    H.Corner(minus, 8)
+    local status = H.Label(bar, "Add or remove accessories", 11, C.muted)
+    status.Position = UDim2.fromOffset(43, 3)
+    status.Size = UDim2.new(1, -86, 0, 29)
+    status.TextXAlignment = Enum.TextXAlignment.Center
+    LarpControls = {frame = bar, status = status}
+    H.Bind(plus.MouseButton1Click, LarpPrompt)
+    H.Bind(minus.MouseButton1Click, function()
+        if #LarpItems == 0 then
+            LarpStatus("No accessories to remove")
+            return
+        end
+        local item = table.remove(LarpItems)
+        LarpRemove(item)
+        LarpStatus("Removed " .. item.name)
+        LarpRender()
+    end)
+end
+
+Sections.Larp = function()
+    Categories.Visible = false
+    LarpBuildControls()
+    LarpRender()
+end
+
 Sections.Servers = function()
     CurrentCategory = "All"
     H.AddCategory("All")
@@ -5224,6 +5532,13 @@ ShowSection = function(name)
     if Active == "Servers" then
         H.ClearServerCards()
     end
+
+    if LarpModal then LarpCloseModal() end
+    if LarpControls and LarpControls.frame then
+        LarpControls.frame:Destroy()
+        LarpControls = nil
+    end
+    Categories.Visible = name ~= "Larp"
 
     Active = name
     CurrentCategory = "All"
@@ -5845,13 +6160,13 @@ _G.KHASTIFY_HUB_CLEANUP = function()
 end
 
 print("====================================")
-print("KHASTIFY'S UNIVERSAL HUB V94")
+print("KHASTIFY'S UNIVERSAL HUB V95")
 print("FRIENDS FILTER / INVISIBLE VISUAL UPDATE")
 print("FAVORITES SYSTEM ADDED")
 print("CHARMS ESP ADDED")
 print("SKELETON ESP ADDED")
 print("THROUGH-WALL ESP ENABLED")
-print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V94")
+print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V95")
 print("V53 MOVEMENT LAYOUT PRESERVED")
 print("CAMERA NAMETAGS SIZE 16")
 print("SPY SYSTEM PRESERVED")
