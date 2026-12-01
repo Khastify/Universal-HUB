@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V145
+    KHASTIFY'S UNIVERSAL HUB V146
 
     NEW:
     - Favorites category
@@ -2812,7 +2812,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v145", 11, C.muted
+    Sidebar, "universal hub v146", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -6715,7 +6715,7 @@ end
 -- Restore each enabled 3D asset independently.  One slow catalog request
 -- must not block the other accessories from appearing on the avatar.
 -- The actual mesh, attachment weld, and saved offsets are unchanged.
--- V145: A new character invalidates all previous attachment bookkeeping.
+-- V146: A new character invalidates all previous attachment bookkeeping.
 -- Keep enabled preferences untouched; only clear references to the old rig.
 H.LarpRestoreGeneration = 0
 H.LarpDeathSnapshot = nil
@@ -6739,7 +6739,7 @@ local function LarpCaptureDeath(character)
     H.LarpDeathSnapshot = snapshot
     H.LarpPendingRespawn = true
     if LarpRender then LarpRender() end
-    print("[KHASTIFY LARP V145] Death detected; loadout toggled OFF")
+    print("[KHASTIFY LARP V146] Death detected; loadout toggled OFF")
 end
 
 local function LarpBindDeath(character)
@@ -7624,9 +7624,9 @@ H.Bind(Run.RenderStepped, function()
 end)
 
 
--- V145 SHARED LARP: independent Firebase relay, isolated from local respawn.
+-- V146 SHARED LARP: independent Firebase relay, isolated from local respawn.
 -- Only participants running this script render remote cosmetic accessories.
-do
+H.StartSharedLarp = function()
     local HttpService = game:GetService("HttpService")
     local Shared = {remote = {}, cache = {}, lastPublished = "", running = true}
     H.SharedLarp = Shared
@@ -7640,7 +7640,7 @@ do
     local function warning(name, err)
         if not warned[name] or os.clock() - warned[name] > 20 then
             warned[name] = os.clock()
-            warn("[KHASTIFY SHARED LARP V145] " .. name .. ": " .. tostring(err))
+            warn("[KHASTIFY SHARED LARP V146] " .. name .. ": " .. tostring(err))
         end
     end
     local function httpJson(method, url, data)
@@ -7844,7 +7844,7 @@ do
                 if writeErr then warning("Publish", writeErr) end
                 if signature ~= Shared.lastPublished then
                     Shared.lastPublished = signature
-                    print("[KHASTIFY SHARED LARP V145] Published " .. #items .. " equipped items")
+                    print("[KHASTIFY SHARED LARP V146] Published " .. #items .. " equipped items")
                 end
                 local records, readErr = httpJson("GET", DB .. path .. ".json?auth=" .. token)
                 if readErr then warning("Receive", readErr)
@@ -7856,10 +7856,11 @@ do
         end
         for id in pairs(Shared.remote) do destroyUser(id) end
     end)
-    print("[KHASTIFY SHARED LARP V145] Relay started; same-server participants only")
+    print("[KHASTIFY SHARED LARP V146] Relay started; same-server participants only")
 end
+task.spawn(H.StartSharedLarp)
 
--- V145: Independent LARP character lifecycle watcher.
+-- V146: Independent LARP character lifecycle watcher.
 -- The general respawn callback may yield or error before reaching LARP.
 -- Listen separately and also observe LP.Character for missed events.
 H.LarpObservedCharacter = LP.Character
@@ -7871,13 +7872,13 @@ function H.LarpOnNewCharacter(character)
     if H.LarpObservedCharacter == character and H.LarpRestoreTarget == character then return end
     H.LarpObservedCharacter = character
     H.LarpRestoreTarget = character
-    print("[KHASTIFY LARP V145] Character detected")
+    print("[KHASTIFY LARP V146] Character detected")
     task.spawn(function()
         local humanoid = character:FindFirstChildOfClass("Humanoid")
             or character:WaitForChild("Humanoid", 15)
         if not Alive or LP.Character ~= character then return end
         if not humanoid then
-            warn("[KHASTIFY LARP V145] New character missing Humanoid")
+            warn("[KHASTIFY LARP V146] New character missing Humanoid")
             return
         end
         LarpBindDeath(character)
@@ -7891,7 +7892,7 @@ function H.LarpOnNewCharacter(character)
             H.LarpRestoreFast(character)
             return
         end
-        print("[KHASTIFY LARP V145] Respawn detected; starting ON toggles")
+        print("[KHASTIFY LARP V146] Respawn detected; starting ON toggles")
         -- A new generation supersedes an old restore task.
         H.LarpRestoreGeneration += 1
         local generation = H.LarpRestoreGeneration
@@ -7905,7 +7906,7 @@ function H.LarpOnNewCharacter(character)
                     if not ok or not success then
                         remaining += 1
                         if attempt == 20 then
-                            warn("[KHASTIFY LARP V145] Re-equip failed:",
+                            warn("[KHASTIFY LARP V146] Re-equip failed:",
                                 tostring(item.name), tostring(ok and reason or success))
                         end
                     end
@@ -7917,7 +7918,7 @@ function H.LarpOnNewCharacter(character)
                 if H.LarpDeathSnapshot == snapshot then
                     H.LarpDeathSnapshot = nil
                 end
-                print("[KHASTIFY LARP V145] All saved items toggled ON")
+                print("[KHASTIFY LARP V146] All saved items toggled ON")
                 break
             end
             task.wait(0.4)
@@ -8147,7 +8148,7 @@ _G.KHASTIFY_HUB_CLEANUP = function()
 end
 
 print("====================================")
-print("KHASTIFY'S UNIVERSAL HUB V145")
+print("KHASTIFY'S UNIVERSAL HUB V146")
 print("FRIENDS FILTER / INVISIBLE VISUAL UPDATE")
 print("FAVORITES SYSTEM ADDED")
 print("CHARMS ESP ADDED")
