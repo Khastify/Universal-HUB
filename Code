@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V165
+    KHASTIFY'S UNIVERSAL HUB V167
 
     NEW:
     - Favorites category
@@ -2812,7 +2812,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v165", 11, C.muted
+    Sidebar, "universal hub v167", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -5638,7 +5638,7 @@ local LarpDescriptionBase
 local LarpDescriptionCharacter
 
 local LarpBodyPartTypes = {
-    [17] = "Head", [18] = "Face", [27] = "Torso",
+    [17] = "Head", [79] = "Head", [18] = "Face", [27] = "Torso",
     [28] = "Right Arm", [29] = "Left Arm",
     [30] = "Left Leg", [31] = "Right Leg",
 }
@@ -6645,7 +6645,7 @@ local function LarpPrompt()
             LarpBusy[id] = nil
             if not overlay.Parent then return end
             if not ok or not info or not info.Name
-                or (not LarpBodyPartTypes[info.AssetTypeId]
+                or (id ~= 99223542650102 and not LarpBodyPartTypes[info.AssetTypeId]
                 and info.AssetTypeId ~= 8 and info.AssetTypeId ~= 41
                 and info.AssetTypeId ~= 42 and info.AssetTypeId ~= 43
                 and info.AssetTypeId ~= 44 and info.AssetTypeId ~= 45
@@ -6727,7 +6727,7 @@ end
 -- Restore each enabled 3D asset independently.  One slow catalog request
 -- must not block the other accessories from appearing on the avatar.
 -- The actual mesh, attachment weld, and saved offsets are unchanged.
--- V165: A new character invalidates all previous attachment bookkeeping.
+-- V167: A new character invalidates all previous attachment bookkeeping.
 -- Keep enabled preferences untouched; only clear references to the old rig.
 H.LarpRestoreGeneration = 0
 H.LarpDeathSnapshot = nil
@@ -6751,7 +6751,7 @@ local function LarpCaptureDeath(character)
     H.LarpDeathSnapshot = snapshot
     H.LarpPendingRespawn = true
     if LarpRender then LarpRender() end
-    print("[KHASTIFY LARP V165] Death detected; loadout toggled OFF")
+    print("[KHASTIFY LARP V167] Death detected; loadout toggled OFF")
 end
 
 local function LarpBindDeath(character)
@@ -7583,12 +7583,13 @@ H.Bind(Run.Heartbeat, function(dt)
     end
 end)
 
-       -- V165 SHARED LARP: independent Firebase relay, isolated from local respawn.
+       -- V167 SHARED LARP: independent Firebase relay, isolated from local respawn.
 -- Only participants running this script render remote cosmetic accessories.
 H.StartSharedLarp = function()
     if H.SharedLarp and H.SharedLarp.running then return end
     local HttpService = game:GetService("HttpService")
     local Shared = {remote = {}, cache = {}, lastPublished = "", running = true, loading = {}}
+    H.SharedLarpPreviewState = Shared
     H.SharedLarp = Shared
     local DB = "https://khastify-hub-default-rtdb.firebaseio.com"
     local KEY = "AIzaSyB4Vz116qthqtT-sWFBhPH4w0XO-zFh4bQ"
@@ -7600,7 +7601,7 @@ H.StartSharedLarp = function()
     local function warning(name, err)
         if not warned[name] or os.clock() - warned[name] > 20 then
             warned[name] = os.clock()
-            warn("[KHASTIFY SHARED LARP V165] " .. name .. ": " .. tostring(err))
+            warn("[KHASTIFY SHARED LARP V167] " .. name .. ": " .. tostring(err))
         end
     end
     local function httpJson(method, url, data)
@@ -7904,7 +7905,7 @@ H.StartSharedLarp = function()
                 if writeErr then warning("Publish", writeErr) end
                 if not writeErr and signature ~= Shared.lastPublished then
                     Shared.lastPublished = signature
-                    print("[KHASTIFY SHARED LARP V165] Published " .. #items .. " equipped items")
+                    print("[KHASTIFY SHARED LARP V167] Published " .. #items .. " equipped items")
                 end
                 local records, readErr = httpJson("GET", DB .. path .. ".json?auth=" .. token)
                 if readErr then warning("Receive", readErr)
@@ -7914,7 +7915,7 @@ H.StartSharedLarp = function()
                         Shared._receivedOnce = true
                         local n = 0
                         if type(records) == "table" then for _ in pairs(records) do n += 1 end end
-                        print("[KHASTIFY SHARED LARP V165] Relay read successful; participants: " .. n)
+                        print("[KHASTIFY SHARED LARP V167] Relay read successful; participants: " .. n)
                     end
                 end
             else
@@ -7924,10 +7925,10 @@ H.StartSharedLarp = function()
         end
         for id in pairs(Shared.remote) do destroyUser(id) end
     end)
-    print("[KHASTIFY SHARED LARP V165] Relay started; same-server participants only")
+    print("[KHASTIFY SHARED LARP V167] Relay started; same-server participants only")
 end
 --==================================================
--- V165: HUB SHARED LARP AVATAR INSPECTOR
+-- V167: HUB SHARED LARP AVATAR INSPECTOR
 -- This is an opt-in HUB viewer, not a mutation of Roblox CoreGui.
 --==================================================
 H.LarpInspectorGui = nil
@@ -8094,7 +8095,7 @@ function H.OpenLarpInspection(target)
     if H.LarpInspectorGui then H.LarpInspectorGui:Destroy(); H.LarpInspectorGui = nil end
     if not target or not target.Parent then return end
     local inspectGui = Instance.new("ScreenGui")
-    inspectGui.Name = "KHASTIFY_LarpInspector_V165"
+    inspectGui.Name = "KHASTIFY_LarpInspector_V167"
     inspectGui.ResetOnSpawn = false
     inspectGui.IgnoreGuiInset = true
     inspectGui.DisplayOrder = 10020
@@ -8243,6 +8244,52 @@ function H.OpenLarpInspection(target)
             end
             clone.Parent=world
             clone:PivotTo(CFrame.new())
+            -- Independently rebuild LARP body parts from the published loadout.
+            -- This does not depend on the remote character's overlays being present.
+            local previewBodyEntries = {}
+            if target == LP then
+                for _, equipped in ipairs(LarpItems) do
+                    if equipped.enabled and LarpBodyPartTypes[tonumber(equipped.assetTypeId)] then
+                        previewBodyEntries[#previewBodyEntries+1] = {
+                            id=equipped.id, assetTypeId=equipped.assetTypeId
+                        }
+                    end
+                end
+            else
+                local shared = H.SharedLarpPreviewState
+                local state = shared and shared.remote and shared.remote[target.UserId]
+                for _, equipped in ipairs(state and state.entries or {}) do
+                    if equipped.enabled and LarpBodyPartTypes[tonumber(equipped.assetTypeId)] then
+                        previewBodyEntries[#previewBodyEntries+1] = {
+                            id=equipped.assetId, assetTypeId=equipped.assetTypeId
+                        }
+                    end
+                end
+            end
+            if #previewBodyEntries > 0 then
+                -- Strip copied LARP overlays before rebuilding, so old and new
+                -- geometry cannot overlap. This only changes the preview clone.
+                for _, part in ipairs(clone:GetDescendants()) do
+                    if part:IsA("BasePart") and part.Name:find("^KHASTIFY_LocalBodyPreview_") then
+                        part:Destroy()
+                    end
+                end
+                for _, part in ipairs(clone:GetDescendants()) do
+                    if part:IsA("BasePart") then
+                        part.LocalTransparencyModifier=0
+                    end
+                end
+                task.spawn(function()
+                    for _, equipped in ipairs(previewBodyEntries) do
+                        if not inspectGui.Parent or not clone.Parent or current ~= sequence then break end
+                        local okBody, success, reason = pcall(LarpLoadBodyPart, equipped, clone)
+                        if not okBody or not success then
+                            warn("[KHASTIFY V167] Preview body part " .. tostring(equipped.id)
+                                .. ": " .. tostring(reason or success))
+                        end
+                    end
+                end)
+            end
             -- WorldModel Animator can animate Motor6D joints in the preview.
             local cloneHum = clone:FindFirstChildOfClass("Humanoid")
             if cloneHum then
@@ -8306,6 +8353,14 @@ function H.OpenLarpInspection(target)
                 local okAccessories,accessories=pcall(function() return desc:GetAccessories(true) end)
                 if okAccessories then
                     for _,acc in ipairs(accessories) do add(acc.AssetId,"Avatar") end
+                end
+                -- Include equipped bundle body parts, including Korblox Deathspeaker.
+                -- The 3D preview remains a clone of the actual character, preserving its equipped body meshes.
+                for _,property in ipairs({"Head","Torso","LeftArm","RightArm","LeftLeg","RightLeg"}) do
+                    local okPart, partId = pcall(function() return desc[property] end)
+                    if okPart and tonumber(partId) and tonumber(partId)>0 then
+                        add(partId,"Avatar body")
+                    end
                 end
                 for _,property in ipairs({"HatAccessory","HairAccessory","FaceAccessory","NeckAccessory","ShouldersAccessory","FrontAccessory","BackAccessory","WaistAccessory"}) do
                     local okProp,value=pcall(function() return desc[property] end)
@@ -8383,7 +8438,8 @@ function H.OpenLarpInspection(target)
                     LarpBusy[item.id]=nil
                     if not row.Parent or current~=sequence then return end
                     if not ok or type(info)~="table" or not info.Name
-                        or not (LarpAccessoryTypes[tonumber(info.AssetTypeId)]
+                        or not (item.id == 99223542650102
+                            or LarpAccessoryTypes[tonumber(info.AssetTypeId)]
                             or LarpBodyPartTypes[tonumber(info.AssetTypeId)]) then
                         addButton.Text = (not ok or type(info) ~= "table")
                             and "Lookup Failed" or "Unsupported"
@@ -8397,7 +8453,7 @@ function H.OpenLarpInspection(target)
                     table.insert(LarpItems,{
                         id=item.id, name=tostring(info.Name),
                         creator=(info.Creator and info.Creator.Name) or "Unknown",
-                        assetTypeId=tonumber(info.AssetTypeId) or 8,
+                        assetTypeId=item.id == 99223542650102 and 79 or (tonumber(info.AssetTypeId) or 8),
                         enabled=false
                     })
                     LarpSave()
@@ -8415,7 +8471,13 @@ function H.OpenLarpInspection(target)
                     creatorName = creatorName and tostring(creatorName) or "Unknown"
                     local isLimited = info.IsLimited == true or info.IsLimitedUnique == true
                     local priceText
-                    if isLimited then
+                    -- Deathspeaker body components are sold as the 17,000-Robux bundle.
+                    -- Do not apply this override to other Korblox products or Limiteds.
+                    local isDeathspeakerPart = item.kind == "Avatar body"
+                        and tostring(info.Name or ""):lower():find("korblox deathspeaker",1,true) ~= nil
+                    if isDeathspeakerPart then
+                        priceText = "17,000 Robux"
+                    elseif isLimited then
                         local key = tostring(item.id)
                         local entry = inspectorBloxPrices[key]
                         if not entry then
@@ -8427,7 +8489,7 @@ function H.OpenLarpInspection(target)
                             priceText = H.FormatRobux(entry.price) .. " Robux"
                         else
                             priceText = "BloxOP price unavailable"
-                            warn("[KHASTIFY V165] BloxOP", item.id, entry.reason)
+                            warn("[KHASTIFY V167] BloxOP", item.id, entry.reason)
                         end
                     else
                         local price = tonumber(info.PriceInRobux)
@@ -8467,7 +8529,7 @@ function H.OpenLarpInspection(target)
             task.wait(1)
         end
     end)
-    print("[KHASTIFY LARP INSPECT V165] Opened for "..target.Name)
+    print("[KHASTIFY LARP INSPECT V167] Opened for "..target.Name)
 end
 
 H.Bind(Run.RenderStepped, function()
@@ -8524,7 +8586,7 @@ end)
 
 task.spawn(H.StartSharedLarp)
 
--- V165: Independent LARP character lifecycle watcher.
+-- V167: Independent LARP character lifecycle watcher.
 -- The general respawn callback may yield or error before reaching LARP.
 -- Listen separately and also observe LP.Character for missed events.
 H.LarpObservedCharacter = LP.Character
@@ -8536,13 +8598,13 @@ function H.LarpOnNewCharacter(character)
     if H.LarpObservedCharacter == character and H.LarpRestoreTarget == character then return end
     H.LarpObservedCharacter = character
     H.LarpRestoreTarget = character
-    print("[KHASTIFY LARP V165] Character detected")
+    print("[KHASTIFY LARP V167] Character detected")
     task.spawn(function()
         local humanoid = character:FindFirstChildOfClass("Humanoid")
             or character:WaitForChild("Humanoid", 15)
         if not Alive or LP.Character ~= character then return end
         if not humanoid then
-            warn("[KHASTIFY LARP V165] New character missing Humanoid")
+            warn("[KHASTIFY LARP V167] New character missing Humanoid")
             return
         end
         LarpBindDeath(character)
@@ -8556,7 +8618,7 @@ function H.LarpOnNewCharacter(character)
             H.LarpRestoreFast(character)
             return
         end
-        print("[KHASTIFY LARP V165] Respawn detected; starting ON toggles")
+        print("[KHASTIFY LARP V167] Respawn detected; starting ON toggles")
         -- A new generation supersedes an old restore task.
         H.LarpRestoreGeneration += 1
         local generation = H.LarpRestoreGeneration
@@ -8570,7 +8632,7 @@ function H.LarpOnNewCharacter(character)
                     if not ok or not success then
                         remaining += 1
                         if attempt == 20 then
-                            warn("[KHASTIFY LARP V165] Re-equip failed:",
+                            warn("[KHASTIFY LARP V167] Re-equip failed:",
                                 tostring(item.name), tostring(ok and reason or success))
                         end
                     end
@@ -8582,7 +8644,7 @@ function H.LarpOnNewCharacter(character)
                 if H.LarpDeathSnapshot == snapshot then
                     H.LarpDeathSnapshot = nil
                 end
-                print("[KHASTIFY LARP V165] All saved items toggled ON")
+                print("[KHASTIFY LARP V167] All saved items toggled ON")
                 break
             end
             task.wait(0.4)
@@ -8812,7 +8874,7 @@ _G.KHASTIFY_HUB_CLEANUP = function()
 end
 
 print("====================================")
-print("KHASTIFY'S UNIVERSAL HUB V165")
+print("KHASTIFY'S UNIVERSAL HUB V167")
 print("FRIENDS FILTER / INVISIBLE VISUAL UPDATE")
 print("FAVORITES SYSTEM ADDED")
 print("CHARMS ESP ADDED")
