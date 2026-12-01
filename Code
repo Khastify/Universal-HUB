@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V164
+    KHASTIFY'S UNIVERSAL HUB V165
 
     NEW:
     - Favorites category
@@ -2812,7 +2812,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v164", 11, C.muted
+    Sidebar, "universal hub v165", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -6727,7 +6727,7 @@ end
 -- Restore each enabled 3D asset independently.  One slow catalog request
 -- must not block the other accessories from appearing on the avatar.
 -- The actual mesh, attachment weld, and saved offsets are unchanged.
--- V164: A new character invalidates all previous attachment bookkeeping.
+-- V165: A new character invalidates all previous attachment bookkeeping.
 -- Keep enabled preferences untouched; only clear references to the old rig.
 H.LarpRestoreGeneration = 0
 H.LarpDeathSnapshot = nil
@@ -6751,7 +6751,7 @@ local function LarpCaptureDeath(character)
     H.LarpDeathSnapshot = snapshot
     H.LarpPendingRespawn = true
     if LarpRender then LarpRender() end
-    print("[KHASTIFY LARP V164] Death detected; loadout toggled OFF")
+    print("[KHASTIFY LARP V165] Death detected; loadout toggled OFF")
 end
 
 local function LarpBindDeath(character)
@@ -7583,7 +7583,7 @@ H.Bind(Run.Heartbeat, function(dt)
     end
 end)
 
-       -- V164 SHARED LARP: independent Firebase relay, isolated from local respawn.
+       -- V165 SHARED LARP: independent Firebase relay, isolated from local respawn.
 -- Only participants running this script render remote cosmetic accessories.
 H.StartSharedLarp = function()
     if H.SharedLarp and H.SharedLarp.running then return end
@@ -7600,7 +7600,7 @@ H.StartSharedLarp = function()
     local function warning(name, err)
         if not warned[name] or os.clock() - warned[name] > 20 then
             warned[name] = os.clock()
-            warn("[KHASTIFY SHARED LARP V164] " .. name .. ": " .. tostring(err))
+            warn("[KHASTIFY SHARED LARP V165] " .. name .. ": " .. tostring(err))
         end
     end
     local function httpJson(method, url, data)
@@ -7904,7 +7904,7 @@ H.StartSharedLarp = function()
                 if writeErr then warning("Publish", writeErr) end
                 if not writeErr and signature ~= Shared.lastPublished then
                     Shared.lastPublished = signature
-                    print("[KHASTIFY SHARED LARP V164] Published " .. #items .. " equipped items")
+                    print("[KHASTIFY SHARED LARP V165] Published " .. #items .. " equipped items")
                 end
                 local records, readErr = httpJson("GET", DB .. path .. ".json?auth=" .. token)
                 if readErr then warning("Receive", readErr)
@@ -7914,7 +7914,7 @@ H.StartSharedLarp = function()
                         Shared._receivedOnce = true
                         local n = 0
                         if type(records) == "table" then for _ in pairs(records) do n += 1 end end
-                        print("[KHASTIFY SHARED LARP V164] Relay read successful; participants: " .. n)
+                        print("[KHASTIFY SHARED LARP V165] Relay read successful; participants: " .. n)
                     end
                 end
             else
@@ -7924,10 +7924,10 @@ H.StartSharedLarp = function()
         end
         for id in pairs(Shared.remote) do destroyUser(id) end
     end)
-    print("[KHASTIFY SHARED LARP V164] Relay started; same-server participants only")
+    print("[KHASTIFY SHARED LARP V165] Relay started; same-server participants only")
 end
 --==================================================
--- V164: HUB SHARED LARP AVATAR INSPECTOR
+-- V165: HUB SHARED LARP AVATAR INSPECTOR
 -- This is an opt-in HUB viewer, not a mutation of Roblox CoreGui.
 --==================================================
 H.LarpInspectorGui = nil
@@ -8006,81 +8006,83 @@ end
 -- Each inspector has its own cache; no background refresh or timer.
 -- Fetches the published Best Price on inspector open; never uses RAP or Value.
 -- BloxOP can reject third-party requests: failures are reported, not fabricated.
-function H.BloxOPBestPrice(assetId, assetName)
+-- One page cache per inspection. No refresh until popup reopens.
+function H.BloxOPBestPrice(assetId, assetName, pageCache)
+    pageCache = pageCache or {}
     local function fetch(url)
+        if pageCache[url] ~= nil then
+            return pageCache[url] ~= false and pageCache[url] or nil
+        end
+        local body
         local req = (syn and syn.request) or (http and http.request) or http_request or request
-        local status, body
         if type(req) == "function" then
-            local ok, result = pcall(req, {
-                Url=url, Method="GET",
-                Headers={Accept="text/html,application/json",["Cache-Control"]="no-cache"}
-            })
-            if ok and type(result)=="table" then
-                status=tonumber(result.StatusCode or result.Status)
-                if status==200 then body=result.Body or result.body end
+            local ok, result = pcall(req, {Url=url, Method="GET",
+                Headers={Accept="text/html", ["Cache-Control"]="no-cache"}})
+            if ok and type(result)=="table" and
+                tonumber(result.StatusCode or result.Status)==200 then
+                body = result.Body or result.body
             end
         end
-        if not body then
-            local ok, result=pcall(function() return game:HttpGet(url) end)
+        if type(body)~="string" then
+            local ok,result=pcall(function() return game:HttpGet(url) end)
             if ok and type(result)=="string" then body=result end
         end
-        return body, status
+        pageCache[url] = type(body)=="string" and body or false
+        return body
     end
     local function normalize(value)
-        return tostring(value or ""):lower():gsub("&amp;","&")
-            :gsub("&#39;","'"):gsub("&quot;",'"')
+        return tostring(value or ""):lower()
+            :gsub("&amp;","&"):gsub("&#39;","'"):gsub("&quot;",'"')
             :gsub("<[^>]*>"," "):gsub("%s+"," ")
             :gsub("^%s+",""):gsub("%s+$","")
     end
-    local function parseBest(fragment)
-        -- Require the Best label to precede the number, and reject RAP/Value.
-        local lower=fragment:lower()
-        local best=lower:find("best price",1,true) or lower:find("best",1,true)
-        if not best then return nil end
-        local section=fragment:sub(best+4, best+900)
-        local lowSection=section:lower()
-        local stop=lowSection:find("rap",1,true) or lowSection:find("value",1,true)
-        if stop then section=section:sub(1,stop-1) end
-        local digits=section:match("[Rr]%$%s*([%d,]+)")
-            or section:match("([%d,]+)%s*Robux")
-        if not digits then return nil end
-        local number=tonumber((digits:gsub(",","")))
-        if number and number>0 then return number end
+    local wanted=normalize(assetName)
+    local function extract(body)
+        if type(body)~="string" then return nil end
+        local plain=normalize(body)
+        -- Strictly match the item name; never read a different item's price.
+        local start=1
+        while true do
+            local first,last=plain:find(wanted,start,true)
+            if not first then break end
+            local tail=plain:sub(last+1,last+350)
+            -- Table columns: Name, Acronym, Best Price, RAP, Value.
+            -- Never use RAP or Value as a fallback.
+            local boundary=tail:find(" rap ",1,true)
+                or tail:find(" value ",1,true)
+            local best=tail:find(" best price ",1,true)
+                or tail:find(" best ",1,true)
+            if best and (not boundary or best<boundary) then
+                local section=tail:sub(best+5,math.min(#tail,best+95))
+                local number=section:match("r%$%s*([%d,]+)")
+                if number then
+                    local price=tonumber((number:gsub(",","")))
+                    if price and price>0 then return price end
+                end
+            end
+            start=last+1
+        end
+        return nil
     end
     local slug=tostring(assetName or ""):lower()
         :gsub("[^%w%s%-]",""):gsub("[%s%-]+","-")
         :gsub("^%-+",""):gsub("%-+$","")
-    local urls={
+    -- Item pages first; paginated listings cover all classic limiteds.
+    local direct={
         "https://bloxop.com/items/"..slug.."-"..tostring(assetId),
-        "https://bloxop.com/items/"..tostring(assetId),
-        "https://bloxop.com/items/table",
-        "https://bloxop.com/items"
+        "https://bloxop.com/items/"..tostring(assetId)
     }
-    local lastError="No matching Best Price field"
-    for _,url in ipairs(urls) do
-        local body,status=fetch(url)
-        if type(body)=="string" then
-            local name=normalize(assetName)
-            -- Match item name BEFORE reading the price to avoid another item's Best.
-            local plain=normalize(body)
-            local from=plain:find(name,1,true)
-            if from then
-                local slice=plain:sub(from,from+650)
-                local nextName=slice:find(" Best ",2,true)
-                local price=parseBest(slice)
-                if price then return price end
-            end
-            -- Some item pages omit the item name in visible text.
-            if url:find(tostring(assetId),1,true) then
-                local price=parseBest(body)
-                if price then return price end
-            end
-            lastError="Best Price not present in response ("..#body.." bytes)"
-        else
-            lastError="HTTP "..tostring(status or "request failed")
-        end
+    for _,url in ipairs(direct) do
+        local price=extract(fetch(url))
+        if price then return price end
     end
-    return nil,lastError
+    for page=1,63 do
+        local url="https://bloxop.com/items/table?page="..tostring(page)
+        local body=fetch(url)
+        local price=extract(body)
+        if price then return price end
+    end
+    return nil,"Item not found with a verified Best Price on BloxOP's 63 classic-limited pages"
 end
 function H.FormatRobux(value)
     local number = tonumber(value)
@@ -8092,7 +8094,7 @@ function H.OpenLarpInspection(target)
     if H.LarpInspectorGui then H.LarpInspectorGui:Destroy(); H.LarpInspectorGui = nil end
     if not target or not target.Parent then return end
     local inspectGui = Instance.new("ScreenGui")
-    inspectGui.Name = "KHASTIFY_LarpInspector_V164"
+    inspectGui.Name = "KHASTIFY_LarpInspector_V165"
     inspectGui.ResetOnSpawn = false
     inspectGui.IgnoreGuiInset = true
     inspectGui.DisplayOrder = 10020
@@ -8219,6 +8221,7 @@ function H.OpenLarpInspection(target)
     hint.ZIndex=4
     -- Fresh for every opening; repeated render calls reuse this popup's results.
     local inspectorBloxPrices = {}
+    local inspectorBloxPages = {}
     local sequence = 0
     local function render()
         if not inspectGui.Parent or not target.Parent then return end
@@ -8416,7 +8419,7 @@ function H.OpenLarpInspection(target)
                         local key = tostring(item.id)
                         local entry = inspectorBloxPrices[key]
                         if not entry then
-                            local price, reason = H.BloxOPBestPrice(item.id, info.Name)
+                            local price, reason = H.BloxOPBestPrice(item.id, info.Name, inspectorBloxPages)
                             entry = {price=price, reason=reason}
                             inspectorBloxPrices[key] = entry
                         end
@@ -8424,7 +8427,7 @@ function H.OpenLarpInspection(target)
                             priceText = H.FormatRobux(entry.price) .. " Robux"
                         else
                             priceText = "BloxOP price unavailable"
-                            warn("[KHASTIFY V164] BloxOP", item.id, entry.reason)
+                            warn("[KHASTIFY V165] BloxOP", item.id, entry.reason)
                         end
                     else
                         local price = tonumber(info.PriceInRobux)
@@ -8464,7 +8467,7 @@ function H.OpenLarpInspection(target)
             task.wait(1)
         end
     end)
-    print("[KHASTIFY LARP INSPECT V164] Opened for "..target.Name)
+    print("[KHASTIFY LARP INSPECT V165] Opened for "..target.Name)
 end
 
 H.Bind(Run.RenderStepped, function()
@@ -8521,7 +8524,7 @@ end)
 
 task.spawn(H.StartSharedLarp)
 
--- V164: Independent LARP character lifecycle watcher.
+-- V165: Independent LARP character lifecycle watcher.
 -- The general respawn callback may yield or error before reaching LARP.
 -- Listen separately and also observe LP.Character for missed events.
 H.LarpObservedCharacter = LP.Character
@@ -8533,13 +8536,13 @@ function H.LarpOnNewCharacter(character)
     if H.LarpObservedCharacter == character and H.LarpRestoreTarget == character then return end
     H.LarpObservedCharacter = character
     H.LarpRestoreTarget = character
-    print("[KHASTIFY LARP V164] Character detected")
+    print("[KHASTIFY LARP V165] Character detected")
     task.spawn(function()
         local humanoid = character:FindFirstChildOfClass("Humanoid")
             or character:WaitForChild("Humanoid", 15)
         if not Alive or LP.Character ~= character then return end
         if not humanoid then
-            warn("[KHASTIFY LARP V164] New character missing Humanoid")
+            warn("[KHASTIFY LARP V165] New character missing Humanoid")
             return
         end
         LarpBindDeath(character)
@@ -8553,7 +8556,7 @@ function H.LarpOnNewCharacter(character)
             H.LarpRestoreFast(character)
             return
         end
-        print("[KHASTIFY LARP V164] Respawn detected; starting ON toggles")
+        print("[KHASTIFY LARP V165] Respawn detected; starting ON toggles")
         -- A new generation supersedes an old restore task.
         H.LarpRestoreGeneration += 1
         local generation = H.LarpRestoreGeneration
@@ -8567,7 +8570,7 @@ function H.LarpOnNewCharacter(character)
                     if not ok or not success then
                         remaining += 1
                         if attempt == 20 then
-                            warn("[KHASTIFY LARP V164] Re-equip failed:",
+                            warn("[KHASTIFY LARP V165] Re-equip failed:",
                                 tostring(item.name), tostring(ok and reason or success))
                         end
                     end
@@ -8579,7 +8582,7 @@ function H.LarpOnNewCharacter(character)
                 if H.LarpDeathSnapshot == snapshot then
                     H.LarpDeathSnapshot = nil
                 end
-                print("[KHASTIFY LARP V164] All saved items toggled ON")
+                print("[KHASTIFY LARP V165] All saved items toggled ON")
                 break
             end
             task.wait(0.4)
@@ -8809,7 +8812,7 @@ _G.KHASTIFY_HUB_CLEANUP = function()
 end
 
 print("====================================")
-print("KHASTIFY'S UNIVERSAL HUB V164")
+print("KHASTIFY'S UNIVERSAL HUB V165")
 print("FRIENDS FILTER / INVISIBLE VISUAL UPDATE")
 print("FAVORITES SYSTEM ADDED")
 print("CHARMS ESP ADDED")
