@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V155
+    KHASTIFY'S UNIVERSAL HUB V156
 
     NEW:
     - Favorites category
@@ -2812,7 +2812,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v155", 11, C.muted
+    Sidebar, "universal hub v156", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -6727,7 +6727,7 @@ end
 -- Restore each enabled 3D asset independently.  One slow catalog request
 -- must not block the other accessories from appearing on the avatar.
 -- The actual mesh, attachment weld, and saved offsets are unchanged.
--- V155: A new character invalidates all previous attachment bookkeeping.
+-- V156: A new character invalidates all previous attachment bookkeeping.
 -- Keep enabled preferences untouched; only clear references to the old rig.
 H.LarpRestoreGeneration = 0
 H.LarpDeathSnapshot = nil
@@ -6751,7 +6751,7 @@ local function LarpCaptureDeath(character)
     H.LarpDeathSnapshot = snapshot
     H.LarpPendingRespawn = true
     if LarpRender then LarpRender() end
-    print("[KHASTIFY LARP V155] Death detected; loadout toggled OFF")
+    print("[KHASTIFY LARP V156] Death detected; loadout toggled OFF")
 end
 
 local function LarpBindDeath(character)
@@ -7583,7 +7583,7 @@ H.Bind(Run.Heartbeat, function(dt)
     end
 end)
 
-       -- V155 SHARED LARP: independent Firebase relay, isolated from local respawn.
+       -- V156 SHARED LARP: independent Firebase relay, isolated from local respawn.
 -- Only participants running this script render remote cosmetic accessories.
 H.StartSharedLarp = function()
     if H.SharedLarp and H.SharedLarp.running then return end
@@ -7600,7 +7600,7 @@ H.StartSharedLarp = function()
     local function warning(name, err)
         if not warned[name] or os.clock() - warned[name] > 20 then
             warned[name] = os.clock()
-            warn("[KHASTIFY SHARED LARP V155] " .. name .. ": " .. tostring(err))
+            warn("[KHASTIFY SHARED LARP V156] " .. name .. ": " .. tostring(err))
         end
     end
     local function httpJson(method, url, data)
@@ -7904,7 +7904,7 @@ H.StartSharedLarp = function()
                 if writeErr then warning("Publish", writeErr) end
                 if not writeErr and signature ~= Shared.lastPublished then
                     Shared.lastPublished = signature
-                    print("[KHASTIFY SHARED LARP V155] Published " .. #items .. " equipped items")
+                    print("[KHASTIFY SHARED LARP V156] Published " .. #items .. " equipped items")
                 end
                 local records, readErr = httpJson("GET", DB .. path .. ".json?auth=" .. token)
                 if readErr then warning("Receive", readErr)
@@ -7914,7 +7914,7 @@ H.StartSharedLarp = function()
                         Shared._receivedOnce = true
                         local n = 0
                         if type(records) == "table" then for _ in pairs(records) do n += 1 end end
-                        print("[KHASTIFY SHARED LARP V155] Relay read successful; participants: " .. n)
+                        print("[KHASTIFY SHARED LARP V156] Relay read successful; participants: " .. n)
                     end
                 end
             else
@@ -7924,18 +7924,52 @@ H.StartSharedLarp = function()
         end
         for id in pairs(Shared.remote) do destroyUser(id) end
     end)
-    print("[KHASTIFY SHARED LARP V155] Relay started; same-server participants only")
+    print("[KHASTIFY SHARED LARP V156] Relay started; same-server participants only")
 end
 --==================================================
--- V155: HUB SHARED LARP AVATAR INSPECTOR
+-- V156: HUB SHARED LARP AVATAR INSPECTOR
 -- This is an opt-in HUB viewer, not a mutation of Roblox CoreGui.
 --==================================================
 local LarpInspectorGui
+-- Limiteds: use the lowest current resale listing, not the original sale price.
+local LarpResaleCache = {}
+local function LarpLowestResale(assetId)
+    local cached = LarpResaleCache[assetId]
+    if cached and os.clock() - cached.time < 90 then return cached.price end
+    local url = "https://economy.roblox.com/v1/assets/" .. tostring(assetId) .. "/resellers?limit=10"
+    local body
+    local req = (syn and syn.request) or (http and http.request) or http_request or request
+    if type(req) == "function" then
+        local ok, response = pcall(req, {Url=url, Method="GET", Headers={Accept="application/json"}})
+        if ok and type(response) == "table" and
+            tonumber(response.StatusCode or response.Status or 0) == 200 then
+            body = response.Body or response.body
+        end
+    end
+    if not body then
+        local ok, result = pcall(function() return game:HttpGet(url) end)
+        if ok then body = result end
+    end
+    local lowest
+    if type(body) == "string" then
+        local ok, decoded = pcall(HttpService.JSONDecode, HttpService, body)
+        if ok and type(decoded) == "table" then
+            for _, reseller in ipairs(decoded.data or {}) do
+                local price = tonumber(reseller.price)
+                if price and price > 0 and (not lowest or price < lowest) then
+                    lowest = price
+                end
+            end
+        end
+    end
+    LarpResaleCache[assetId] = {price=lowest, time=os.clock()}
+    return lowest
+end
 function H.OpenLarpInspection(target)
     if LarpInspectorGui then LarpInspectorGui:Destroy(); LarpInspectorGui = nil end
     if not target or not target.Parent then return end
     local inspectGui = Instance.new("ScreenGui")
-    inspectGui.Name = "KHASTIFY_LarpInspector_V155"
+    inspectGui.Name = "KHASTIFY_LarpInspector_V156"
     inspectGui.ResetOnSpawn = false
     inspectGui.IgnoreGuiInset = true
     inspectGui.DisplayOrder = 10020
@@ -8105,27 +8139,97 @@ function H.OpenLarpInspection(target)
             local icon=H.Create("ImageLabel",{Position=UDim2.fromOffset(5,5),Size=UDim2.fromOffset(52,52),
                 Image="rbxthumb://type=Asset&id="..item.id.."&w=150&h=150",BackgroundTransparency=1},row)
             local name=H.Label(row,"Asset "..item.id,12,C.text,true)
-            name.Position=UDim2.fromOffset(65,7);name.Size=UDim2.new(1,-72,0,25)
+            name.Position=UDim2.fromOffset(65,7);name.Size=UDim2.new(1,-181,0,25)
             local typeLabel=H.Label(row,"Creator: Loading...  •  Price: Loading...",10,C.purple)
-            typeLabel.Position=UDim2.fromOffset(65,32);typeLabel.Size=UDim2.new(1,-72,0,20)
+            typeLabel.Position=UDim2.fromOffset(65,32);typeLabel.Size=UDim2.new(1,-181,0,20)
+            local addButton=H.Create("TextButton",{
+                Name="AddToLarp", AnchorPoint=Vector2.new(1,.5),
+                Position=UDim2.new(1,-7,.5,0), Size=UDim2.fromOffset(105,31),
+                Text="Add to Larp", Font=Enum.Font.GothamBold, TextSize=11,
+                TextColor3=C.text, BackgroundColor3=C.selected,
+                BorderSizePixel=0, AutoButtonColor=false
+            },row)
+            H.Corner(addButton,7)
+            H.Stroke(addButton,C.border,1)
+            local function alreadyAdded()
+                for _, existing in ipairs(LarpItems) do
+                    if existing.id==item.id then return true end
+                end
+                return false
+            end
+            local function refreshAdd()
+                if alreadyAdded() then
+                    addButton.Text="Already Added"
+                    addButton.TextColor3=C.muted
+                else
+                    addButton.Text="Add to Larp"
+                    addButton.TextColor3=C.text
+                end
+            end
+            refreshAdd()
+            H.Bind(addButton.MouseButton1Click,function()
+                if alreadyAdded() then refreshAdd(); return end
+                if LarpBusy[item.id] then return end
+                LarpBusy[item.id]=true
+                addButton.Text="Adding..."
+                task.spawn(function()
+                    local ok,info=pcall(function()
+                        return MarketplaceService:GetProductInfo(item.id,Enum.InfoType.Asset)
+                    end)
+                    LarpBusy[item.id]=nil
+                    if not row.Parent or current~=sequence then return end
+                    if not ok or type(info)~="table" or not info.Name
+                        or not (LarpAccessoryTypes[tonumber(info.AssetTypeId)]
+                            or LarpBodyPartTypes[tonumber(info.AssetTypeId)]) then
+                        addButton.Text="Unsupported"
+                        return
+                    end
+                    if alreadyAdded() then refreshAdd(); return end
+                    if #LarpItems>=200 then
+                        addButton.Text="Larp Full"
+                        return
+                    end
+                    table.insert(LarpItems,{
+                        id=item.id, name=tostring(info.Name),
+                        creator=(info.Creator and info.Creator.Name) or "Unknown",
+                        assetTypeId=tonumber(info.AssetTypeId) or 8,
+                        enabled=false
+                    })
+                    LarpSave()
+                    LarpRender()
+                    refreshAdd()
+                end)
+            end)
             task.spawn(function()
-                local success,info=pcall(function() return game:GetService("MarketplaceService"):GetProductInfo(item.id) end)
+                local success,info=pcall(function() return MarketplaceService:GetProductInfo(item.id,Enum.InfoType.Asset) end)
                 if success and type(info)=="table" and row.Parent and current==sequence then
                     name.Text=tostring(info.Name or ("Asset "..item.id))
                     local creator = info.Creator
                     local creatorName = type(creator)=="table"
                         and (creator.Name or creator.CreatorName) or nil
                     creatorName = creatorName and tostring(creatorName) or "Unknown"
-                    local price = tonumber(info.PriceInRobux)
+                    local isLimited = info.IsLimited == true or info.IsLimitedUnique == true
                     local priceText
-                    if price then
-                        priceText = tostring(price).." Robux"
-                    elseif info.IsForSale == false then
-                        priceText = "Off sale"
+                    if isLimited then
+                        local resale = LarpLowestResale(item.id)
+                        if resale then
+                            priceText = tostring(resale) .. " Robux (resale)"
+                        else
+                            priceText = "Resale price unavailable"
+                        end
                     else
-                        priceText = "Unavailable"
+                        local price = tonumber(info.PriceInRobux)
+                        if price and info.IsForSale ~= false then
+                            priceText = tostring(price).." Robux"
+                        elseif info.IsForSale == false then
+                            priceText = "Off sale"
+                        else
+                            priceText = "Price unavailable"
+                        end
                     end
-                    typeLabel.Text = creatorName.."  •  "..priceText
+                    if row.Parent and current==sequence then
+                        typeLabel.Text = creatorName.."  •  "..priceText
+                    end
                 elseif row.Parent and current==sequence then
                     typeLabel.Text="Creator unavailable  •  Price unavailable"
                 end
@@ -8151,7 +8255,7 @@ function H.OpenLarpInspection(target)
             task.wait(1)
         end
     end)
-    print("[KHASTIFY LARP INSPECT V155] Opened for "..target.Name)
+    print("[KHASTIFY LARP INSPECT V156] Opened for "..target.Name)
 end
 
 H.Bind(Run.RenderStepped, function()
@@ -8208,7 +8312,7 @@ end)
 
 task.spawn(H.StartSharedLarp)
 
--- V155: Independent LARP character lifecycle watcher.
+-- V156: Independent LARP character lifecycle watcher.
 -- The general respawn callback may yield or error before reaching LARP.
 -- Listen separately and also observe LP.Character for missed events.
 H.LarpObservedCharacter = LP.Character
@@ -8220,13 +8324,13 @@ function H.LarpOnNewCharacter(character)
     if H.LarpObservedCharacter == character and H.LarpRestoreTarget == character then return end
     H.LarpObservedCharacter = character
     H.LarpRestoreTarget = character
-    print("[KHASTIFY LARP V155] Character detected")
+    print("[KHASTIFY LARP V156] Character detected")
     task.spawn(function()
         local humanoid = character:FindFirstChildOfClass("Humanoid")
             or character:WaitForChild("Humanoid", 15)
         if not Alive or LP.Character ~= character then return end
         if not humanoid then
-            warn("[KHASTIFY LARP V155] New character missing Humanoid")
+            warn("[KHASTIFY LARP V156] New character missing Humanoid")
             return
         end
         LarpBindDeath(character)
@@ -8240,7 +8344,7 @@ function H.LarpOnNewCharacter(character)
             H.LarpRestoreFast(character)
             return
         end
-        print("[KHASTIFY LARP V155] Respawn detected; starting ON toggles")
+        print("[KHASTIFY LARP V156] Respawn detected; starting ON toggles")
         -- A new generation supersedes an old restore task.
         H.LarpRestoreGeneration += 1
         local generation = H.LarpRestoreGeneration
@@ -8254,7 +8358,7 @@ function H.LarpOnNewCharacter(character)
                     if not ok or not success then
                         remaining += 1
                         if attempt == 20 then
-                            warn("[KHASTIFY LARP V155] Re-equip failed:",
+                            warn("[KHASTIFY LARP V156] Re-equip failed:",
                                 tostring(item.name), tostring(ok and reason or success))
                         end
                     end
@@ -8266,7 +8370,7 @@ function H.LarpOnNewCharacter(character)
                 if H.LarpDeathSnapshot == snapshot then
                     H.LarpDeathSnapshot = nil
                 end
-                print("[KHASTIFY LARP V155] All saved items toggled ON")
+                print("[KHASTIFY LARP V156] All saved items toggled ON")
                 break
             end
             task.wait(0.4)
@@ -8496,7 +8600,7 @@ _G.KHASTIFY_HUB_CLEANUP = function()
 end
 
 print("====================================")
-print("KHASTIFY'S UNIVERSAL HUB V155")
+print("KHASTIFY'S UNIVERSAL HUB V156")
 print("FRIENDS FILTER / INVISIBLE VISUAL UPDATE")
 print("FAVORITES SYSTEM ADDED")
 print("CHARMS ESP ADDED")
