@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V144
+    KHASTIFY'S UNIVERSAL HUB V145
 
     NEW:
     - Favorites category
@@ -2812,7 +2812,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v144", 11, C.muted
+    Sidebar, "universal hub v145", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -6715,7 +6715,7 @@ end
 -- Restore each enabled 3D asset independently.  One slow catalog request
 -- must not block the other accessories from appearing on the avatar.
 -- The actual mesh, attachment weld, and saved offsets are unchanged.
--- V144: A new character invalidates all previous attachment bookkeeping.
+-- V145: A new character invalidates all previous attachment bookkeeping.
 -- Keep enabled preferences untouched; only clear references to the old rig.
 H.LarpRestoreGeneration = 0
 H.LarpDeathSnapshot = nil
@@ -6739,7 +6739,7 @@ local function LarpCaptureDeath(character)
     H.LarpDeathSnapshot = snapshot
     H.LarpPendingRespawn = true
     if LarpRender then LarpRender() end
-    print("[KHASTIFY LARP V144] Death detected; loadout toggled OFF")
+    print("[KHASTIFY LARP V145] Death detected; loadout toggled OFF")
 end
 
 local function LarpBindDeath(character)
@@ -7623,7 +7623,243 @@ H.Bind(Run.RenderStepped, function()
     end
 end)
 
--- V144: Independent LARP character lifecycle watcher.
+
+-- V145 SHARED LARP: independent Firebase relay, isolated from local respawn.
+-- Only participants running this script render remote cosmetic accessories.
+do
+    local HttpService = game:GetService("HttpService")
+    local Shared = {remote = {}, cache = {}, lastPublished = "", running = true}
+    H.SharedLarp = Shared
+    local DB = "https://khastify-hub-default-rtdb.firebaseio.com"
+    local KEY = "AIzaSyB4Vz116qthqtT-sWFBhPH4w0XO-zFh4bQ"
+    local req = (syn and syn.request) or (http and http.request) or http_request or request
+    local token, uid, expires = nil, nil, 0
+    local session = tostring(game.PlaceId) .. "_" .. tostring(game.JobId):gsub("[^%w_-]", "_")
+    local path = "/sessions/" .. session
+    local warned = {}
+    local function warning(name, err)
+        if not warned[name] or os.clock() - warned[name] > 20 then
+            warned[name] = os.clock()
+            warn("[KHASTIFY SHARED LARP V145] " .. name .. ": " .. tostring(err))
+        end
+    end
+    local function httpJson(method, url, data)
+        if type(req) ~= "function" then return nil, "Executor HTTP unavailable" end
+        local options = {Url = url, Method = method,
+            Headers = {["Content-Type"] = "application/json", Accept = "application/json"}}
+        if data ~= nil then options.Body = HttpService:JSONEncode(data) end
+        local ok, result = pcall(req, options)
+        if not ok or type(result) ~= "table" then return nil, tostring(result) end
+        local code = tonumber(result.StatusCode or result.Status or result.status_code) or 0
+        local body = result.Body or result.body or result.ResponseBody or ""
+        if code < 200 or code >= 300 then return nil, "HTTP " .. code .. ": " .. tostring(body):sub(1, 120) end
+        if body == "" then return true end
+        local decoded, value = pcall(HttpService.JSONDecode, HttpService, body)
+        if not decoded then return nil, "Invalid JSON" end
+        return value
+    end
+    local function authenticate()
+        if token and os.time() < expires then return true end
+        local data, err = httpJson("POST",
+            "https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=" .. KEY,
+            {returnSecureToken = true})
+        if type(data) ~= "table" or not data.idToken then return false, err or "Anonymous sign-in failed" end
+        token, uid = data.idToken, data.localId
+        expires = os.time() + (tonumber(data.expiresIn) or 3600) - 120
+        return true
+    end
+    local function rounded(n)
+        return math.floor(n * 1000 + (n >= 0 and 0.5 or -0.5)) / 1000
+    end
+    local function snapshot()
+        local result = {}
+        local selected = {}
+        -- Death/respawn OFF toggles are temporary. Publish the saved loadout.
+        for item in pairs(H.LarpDeathSnapshot or {}) do selected[item] = true end
+        for _, item in ipairs(LarpItems) do
+            if (item.enabled or (H.LarpPendingRespawn and selected[item]))
+                and #result < 35 then
+                local adjustment = {}
+                for _, group in ipairs({"position", "rotation", "size"}) do
+                    local src = item.adjustments and item.adjustments[group]
+                    if type(src) == "table" then
+                        adjustment[group] = {}
+                        for _, axis in ipairs(group == "size" and {"uniform"} or {"x", "y", "z"}) do
+                            local n = tonumber(src[axis])
+                            if n and n == n and math.abs(n) < 10000 then
+                                adjustment[group][axis] = rounded(n)
+                            end
+                        end
+                    end
+                end
+                result[#result+1] = {assetId = item.id,
+                    assetTypeId = item.assetTypeId, enabled = true,
+                    adjustments = adjustment}
+            end
+        end
+        return result
+    end
+    local function fingerprint(data)
+        return HttpService:JSONEncode(data)
+    end
+    local function destroyUser(id)
+        local state = Shared.remote[id]
+        if not state then return end
+        state.generation += 1
+        for _, instance in pairs(state.instances) do
+            pcall(function() instance:Destroy() end)
+        end
+        Shared.remote[id] = nil
+    end
+    local function loadTemplate(assetId)
+        local template = Shared.cache[assetId]
+        if template then return template end
+        local ok, assets = pcall(game.GetObjects, game, "rbxassetid://" .. assetId)
+        if ok and type(assets) == "table" then
+            for _, obj in ipairs(assets) do
+                local accessory = obj:IsA("Accessory") and obj or obj:FindFirstChildWhichIsA("Accessory", true)
+                if accessory and not template then
+                    template = accessory:Clone()
+                end
+                pcall(function() obj:Destroy() end)
+            end
+        end
+        if not template then
+            local success, container = pcall(InsertService.LoadAsset, InsertService, assetId)
+            if success and container then
+                local accessory = container:FindFirstChildWhichIsA("Accessory", true)
+                if accessory then template = accessory:Clone() end
+                container:Destroy()
+            end
+        end
+        if template then
+            template.Name = "KHASTIFY_SharedTemplate_" .. assetId
+            template.Parent = nil
+            -- Keep template in memory (Parent nil is intentional).
+            Shared.cache[assetId] = template
+        end
+        return template
+    end
+    local function validEntry(entry)
+        if type(entry) ~= "table" or entry.enabled ~= true then return false end
+        local id = tonumber(entry.assetId)
+        if not id or id < 1 or id > 999999999999999 or id % 1 ~= 0 then return false end
+        local typ = tonumber(entry.assetTypeId)
+        if not typ or LarpBodyPartTypes[typ] then return false end
+        return true
+    end
+    local function applyRemote(userId, entries, generation, character)
+        local state = Shared.remote[userId]
+        if not state then return end
+        local other = Players:GetPlayerByUserId(userId)
+        if not other or other.Character ~= character then return end
+        local humanoid = character:FindFirstChildOfClass("Humanoid") or character:WaitForChild("Humanoid", 8)
+        if not humanoid then return end
+        character:WaitForChild("Head", 8)
+        local wanted = {}
+        for _, entry in ipairs(entries) do
+            if validEntry(entry) then
+                local id = tonumber(entry.assetId)
+                local key = tostring(id)
+                wanted[key] = true
+                if not state.instances[key] then
+                    local template = loadTemplate(id)
+                    if Shared.remote[userId] ~= state or state.generation ~= generation
+                        or other.Character ~= character then return end
+                    if template then
+                        local accessory = template:Clone()
+                        accessory.Name = "KHASTIFY_Shared_" .. id
+                        local attached, reason = LarpAttachLocally(character, humanoid, accessory)
+                        if attached then
+                            state.instances[key] = accessory
+                        else
+                            accessory:Destroy()
+                            warning("Accessory " .. id, reason)
+                        end
+                    end
+                end
+                local accessory = state.instances[key]
+                if accessory and accessory.Parent then
+                    local tmp = {instance = accessory, adjustments = entry.adjustments}
+                    LarpApplyAdjustments(tmp)
+                end
+            end
+        end
+        for key, accessory in pairs(state.instances) do
+            if not wanted[key] then
+                pcall(function() accessory:Destroy() end)
+                state.instances[key] = nil
+            end
+        end
+    end
+    local function updateRemote(data)
+        local seen = {}
+        if type(data) == "table" then
+            for remoteUid, record in pairs(data) do
+                if remoteUid ~= uid and type(record) == "table"
+                    and type(record.playerId) == "number"
+                    and type(record.updatedAt) == "number"
+                    and math.abs(os.time() - record.updatedAt) <= 12 then
+                    local userId = record.playerId
+                    local other = Players:GetPlayerByUserId(userId)
+                    if other and other ~= LP then
+                        seen[userId] = true
+                        local entries = type(record.accessories) == "table" and record.accessories or {}
+                        local state = Shared.remote[userId]
+                        if not state then
+                            state = {instances = {}, generation = 0}
+                            Shared.remote[userId] = state
+                        end
+                        local char = other.Character
+                        local sig = fingerprint(entries)
+                        if state.character ~= char or state.signature ~= sig then
+                            state.generation += 1
+                            if state.character ~= char then
+                                for _, accessory in pairs(state.instances) do
+                                    pcall(function() accessory:Destroy() end)
+                                end
+                                state.instances = {}
+                            end
+                            state.character, state.signature = char, sig
+                            local gen = state.generation
+                            if char then task.spawn(applyRemote, userId, entries, gen, char) end
+                        end
+                    end
+                end
+            end
+        end
+        for id in pairs(Shared.remote) do
+            if not seen[id] then destroyUser(id) end
+        end
+    end
+    task.spawn(function()
+        if type(req) ~= "function" then warning("Startup", "Executor HTTP unavailable"); return end
+        while Alive and Shared.running do
+            local ok, err = authenticate()
+            if ok then
+                local items = snapshot()
+                local signature = fingerprint(items)
+                local payload = {playerId = LP.UserId, updatedAt = os.time(), accessories = items}
+                local _, writeErr = httpJson("PUT", DB .. path .. "/" .. uid .. ".json?auth=" .. token, payload)
+                if writeErr then warning("Publish", writeErr) end
+                if signature ~= Shared.lastPublished then
+                    Shared.lastPublished = signature
+                    print("[KHASTIFY SHARED LARP V145] Published " .. #items .. " equipped items")
+                end
+                local records, readErr = httpJson("GET", DB .. path .. ".json?auth=" .. token)
+                if readErr then warning("Receive", readErr)
+                else updateRemote(records) end
+            else
+                warning("Authentication", err)
+            end
+            task.wait(1)
+        end
+        for id in pairs(Shared.remote) do destroyUser(id) end
+    end)
+    print("[KHASTIFY SHARED LARP V145] Relay started; same-server participants only")
+end
+
+-- V145: Independent LARP character lifecycle watcher.
 -- The general respawn callback may yield or error before reaching LARP.
 -- Listen separately and also observe LP.Character for missed events.
 H.LarpObservedCharacter = LP.Character
@@ -7635,13 +7871,13 @@ function H.LarpOnNewCharacter(character)
     if H.LarpObservedCharacter == character and H.LarpRestoreTarget == character then return end
     H.LarpObservedCharacter = character
     H.LarpRestoreTarget = character
-    print("[KHASTIFY LARP V144] Character detected")
+    print("[KHASTIFY LARP V145] Character detected")
     task.spawn(function()
         local humanoid = character:FindFirstChildOfClass("Humanoid")
             or character:WaitForChild("Humanoid", 15)
         if not Alive or LP.Character ~= character then return end
         if not humanoid then
-            warn("[KHASTIFY LARP V144] New character missing Humanoid")
+            warn("[KHASTIFY LARP V145] New character missing Humanoid")
             return
         end
         LarpBindDeath(character)
@@ -7655,7 +7891,7 @@ function H.LarpOnNewCharacter(character)
             H.LarpRestoreFast(character)
             return
         end
-        print("[KHASTIFY LARP V144] Respawn detected; starting ON toggles")
+        print("[KHASTIFY LARP V145] Respawn detected; starting ON toggles")
         -- A new generation supersedes an old restore task.
         H.LarpRestoreGeneration += 1
         local generation = H.LarpRestoreGeneration
@@ -7669,7 +7905,7 @@ function H.LarpOnNewCharacter(character)
                     if not ok or not success then
                         remaining += 1
                         if attempt == 20 then
-                            warn("[KHASTIFY LARP V144] Re-equip failed:",
+                            warn("[KHASTIFY LARP V145] Re-equip failed:",
                                 tostring(item.name), tostring(ok and reason or success))
                         end
                     end
@@ -7681,7 +7917,7 @@ function H.LarpOnNewCharacter(character)
                 if H.LarpDeathSnapshot == snapshot then
                     H.LarpDeathSnapshot = nil
                 end
-                print("[KHASTIFY LARP V144] All saved items toggled ON")
+                print("[KHASTIFY LARP V145] All saved items toggled ON")
                 break
             end
             task.wait(0.4)
@@ -7911,7 +8147,7 @@ _G.KHASTIFY_HUB_CLEANUP = function()
 end
 
 print("====================================")
-print("KHASTIFY'S UNIVERSAL HUB V144")
+print("KHASTIFY'S UNIVERSAL HUB V145")
 print("FRIENDS FILTER / INVISIBLE VISUAL UPDATE")
 print("FAVORITES SYSTEM ADDED")
 print("CHARMS ESP ADDED")
