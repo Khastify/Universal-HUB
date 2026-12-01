@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V158
+    KHASTIFY'S UNIVERSAL HUB V159
 
     NEW:
     - Favorites category
@@ -2812,7 +2812,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v158", 11, C.muted
+    Sidebar, "universal hub v159", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -6727,7 +6727,7 @@ end
 -- Restore each enabled 3D asset independently.  One slow catalog request
 -- must not block the other accessories from appearing on the avatar.
 -- The actual mesh, attachment weld, and saved offsets are unchanged.
--- V158: A new character invalidates all previous attachment bookkeeping.
+-- V159: A new character invalidates all previous attachment bookkeeping.
 -- Keep enabled preferences untouched; only clear references to the old rig.
 H.LarpRestoreGeneration = 0
 H.LarpDeathSnapshot = nil
@@ -6751,7 +6751,7 @@ local function LarpCaptureDeath(character)
     H.LarpDeathSnapshot = snapshot
     H.LarpPendingRespawn = true
     if LarpRender then LarpRender() end
-    print("[KHASTIFY LARP V158] Death detected; loadout toggled OFF")
+    print("[KHASTIFY LARP V159] Death detected; loadout toggled OFF")
 end
 
 local function LarpBindDeath(character)
@@ -7583,7 +7583,7 @@ H.Bind(Run.Heartbeat, function(dt)
     end
 end)
 
-       -- V158 SHARED LARP: independent Firebase relay, isolated from local respawn.
+       -- V159 SHARED LARP: independent Firebase relay, isolated from local respawn.
 -- Only participants running this script render remote cosmetic accessories.
 H.StartSharedLarp = function()
     if H.SharedLarp and H.SharedLarp.running then return end
@@ -7600,7 +7600,7 @@ H.StartSharedLarp = function()
     local function warning(name, err)
         if not warned[name] or os.clock() - warned[name] > 20 then
             warned[name] = os.clock()
-            warn("[KHASTIFY SHARED LARP V158] " .. name .. ": " .. tostring(err))
+            warn("[KHASTIFY SHARED LARP V159] " .. name .. ": " .. tostring(err))
         end
     end
     local function httpJson(method, url, data)
@@ -7904,7 +7904,7 @@ H.StartSharedLarp = function()
                 if writeErr then warning("Publish", writeErr) end
                 if not writeErr and signature ~= Shared.lastPublished then
                     Shared.lastPublished = signature
-                    print("[KHASTIFY SHARED LARP V158] Published " .. #items .. " equipped items")
+                    print("[KHASTIFY SHARED LARP V159] Published " .. #items .. " equipped items")
                 end
                 local records, readErr = httpJson("GET", DB .. path .. ".json?auth=" .. token)
                 if readErr then warning("Receive", readErr)
@@ -7914,7 +7914,7 @@ H.StartSharedLarp = function()
                         Shared._receivedOnce = true
                         local n = 0
                         if type(records) == "table" then for _ in pairs(records) do n += 1 end end
-                        print("[KHASTIFY SHARED LARP V158] Relay read successful; participants: " .. n)
+                        print("[KHASTIFY SHARED LARP V159] Relay read successful; participants: " .. n)
                     end
                 end
             else
@@ -7924,10 +7924,10 @@ H.StartSharedLarp = function()
         end
         for id in pairs(Shared.remote) do destroyUser(id) end
     end)
-    print("[KHASTIFY SHARED LARP V158] Relay started; same-server participants only")
+    print("[KHASTIFY SHARED LARP V159] Relay started; same-server participants only")
 end
 --==================================================
--- V158: HUB SHARED LARP AVATAR INSPECTOR
+-- V159: HUB SHARED LARP AVATAR INSPECTOR
 -- This is an opt-in HUB viewer, not a mutation of Roblox CoreGui.
 --==================================================
 H.LarpInspectorGui = nil
@@ -7966,15 +7966,15 @@ function H.LarpLowestResale(assetId)
     return lowest
 end
 function H.OpenLarpInspection(target)
-    if LarpInspectorGui then LarpInspectorGui:Destroy(); LarpInspectorGui = nil end
+    if H.LarpInspectorGui then H.LarpInspectorGui:Destroy(); H.LarpInspectorGui = nil end
     if not target or not target.Parent then return end
     local inspectGui = Instance.new("ScreenGui")
-    inspectGui.Name = "KHASTIFY_LarpInspector_V158"
+    inspectGui.Name = "KHASTIFY_LarpInspector_V159"
     inspectGui.ResetOnSpawn = false
     inspectGui.IgnoreGuiInset = true
     inspectGui.DisplayOrder = 10020
     inspectGui.Parent = Parent
-    LarpInspectorGui = inspectGui
+    H.LarpInspectorGui = inspectGui
     local root = H.Create("Frame", {
         AnchorPoint = Vector2.new(.5,.5), Position = UDim2.fromScale(.5,.5),
         Size = UDim2.new(.9,0,.85,0), BackgroundColor3 = C.bg,
@@ -7986,28 +7986,48 @@ function H.OpenLarpInspection(target)
     H.Corner(root,14); H.Stroke(root,C.purple,1)
     AddPopupShadow(root,inspectGui,14)
     AddPopupTopography(root,520)
-    local title = H.Label(root,"OUTFIT INSPECTION  •  " .. target.DisplayName,17,C.text,true)
+    -- Transparent header is the drag handle; avatar viewport remains independently rotatable.
+    local dragHeader = H.Create("Frame", {
+        Name="InspectorDragHeader", Size=UDim2.new(1,0,0,46),
+        BackgroundTransparency=1, BorderSizePixel=0, Active=true, ZIndex=3
+    },root)
+    local inspectorDragging, inspectorStart, inspectorOrigin = false,nil,nil
+    H.Bind(dragHeader.InputBegan,function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 then
+            inspectorDragging=true; inspectorStart=input.Position; inspectorOrigin=root.Position
+        end
+    end)
+    H.Bind(UIS.InputChanged,function(input)
+        if inspectorDragging and input.UserInputType == Enum.UserInputType.MouseMovement and root.Parent then
+            local delta=input.Position-inspectorStart
+            root.Position=UDim2.new(inspectorOrigin.X.Scale,inspectorOrigin.X.Offset+delta.X,
+                inspectorOrigin.Y.Scale,inspectorOrigin.Y.Offset+delta.Y)
+        end
+    end)
+    H.Bind(UIS.InputEnded,function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 then inspectorDragging=false end
+    end)
+    local title = H.Label(dragHeader,"OUTFIT INSPECTION  •  " .. target.DisplayName,17,C.text,true)
     title.Position = UDim2.fromOffset(18,9); title.Size = UDim2.new(1,-85,0,35)
     title.ZIndex = 4
     local close = H.Create("TextButton",{
         Position=UDim2.new(1,-45,0,8),Size=UDim2.fromOffset(34,32),
         Text="×",TextSize=25,TextColor3=C.text,
         BackgroundColor3=C.card,BorderSizePixel=0
-    },root)
-    close.ZIndex = 4
+    },dragHeader)
+    close.ZIndex = 5
     H.Corner(close,7)
     H.Bind(close.MouseButton1Click,function()
-        if LarpInspectorGui == inspectGui then LarpInspectorGui = nil end
+        if H.LarpInspectorGui == inspectGui then H.LarpInspectorGui = nil end
         inspectGui:Destroy()
     end)
     local preview = H.Create("ViewportFrame",{
         Position=UDim2.fromOffset(12,53),Size=UDim2.new(.47,-18,1,-68),
-        BackgroundColor3=C.card,BorderSizePixel=0,Active=true,Ambient=Color3.fromRGB(210,210,210),
+        BackgroundTransparency=1,BorderSizePixel=0,Active=true,Ambient=Color3.fromRGB(210,210,210),
         LightColor=Color3.new(1,1,1),LightDirection=Vector3.new(-1,-1,-1)
     },root)
     preview.ZIndex = 3
-    preview.BackgroundTransparency = 0.08
-    H.Corner(preview,10)
+    preview.BackgroundTransparency = 1
     local world = Instance.new("WorldModel")
     world.Parent = preview
     local camera = Instance.new("Camera")
@@ -8016,12 +8036,11 @@ function H.OpenLarpInspection(target)
     preview.CurrentCamera = camera
     local list = H.Create("ScrollingFrame",{
         Position=UDim2.new(.47,0,0,53),Size=UDim2.new(.53,-12,1,-68),
-        BackgroundColor3=C.card,BorderSizePixel=0,ScrollBarThickness=4,
+        BackgroundTransparency=1,BorderSizePixel=0,ScrollBarThickness=4,
         CanvasSize=UDim2.fromOffset(0,0)
     },root)
     list.ZIndex = 3
-    list.BackgroundTransparency = 0.08
-    H.Corner(list,10)
+    list.BackgroundTransparency = 1
     local layout = H.Create("UIListLayout",{
         Padding=UDim.new(0,6),SortOrder=Enum.SortOrder.LayoutOrder
     },list)
@@ -8142,25 +8161,34 @@ function H.OpenLarpInspection(target)
             end
         end
         local count=H.Label(list,tostring(#items).." ITEMS  •  AVATAR + LARP",12,C.muted,true)
-        count.Size=UDim2.new(1,-10,0,25);count.LayoutOrder=0
+        count.Size=UDim2.new(1,-10,0,25);count.LayoutOrder=0;count.ZIndex=4
         for i,item in ipairs(items) do
-            local row=H.Create("Frame",{Size=UDim2.new(1,-10,0,62),BackgroundColor3=C.hover,BorderSizePixel=0,LayoutOrder=i},list)
-            H.Corner(row,7)
-            local icon=H.Create("ImageLabel",{Position=UDim2.fromOffset(5,5),Size=UDim2.fromOffset(52,52),
-                Image="rbxthumb://type=Asset&id="..item.id.."&w=150&h=150",BackgroundTransparency=1},row)
-            local name=H.Label(row,"Asset "..item.id,12,C.text,true)
-            name.Position=UDim2.fromOffset(65,7);name.Size=UDim2.new(1,-181,0,25)
-            local typeLabel=H.Label(row,"Creator: Loading...  •  Price: Loading...",10,C.purple)
-            typeLabel.Position=UDim2.fromOffset(65,32);typeLabel.Size=UDim2.new(1,-181,0,20)
-            local addButton=H.Create("TextButton",{
-                Name="AddToLarp", AnchorPoint=Vector2.new(1,.5),
-                Position=UDim2.new(1,-7,.5,0), Size=UDim2.fromOffset(105,31),
-                Text="Add to Larp", Font=Enum.Font.GothamBold, TextSize=11,
-                TextColor3=C.text, BackgroundColor3=C.selected,
-                BorderSizePixel=0, AutoButtonColor=false
+            -- Match the existing LARP accessory cards and their purple ON/OFF toggles.
+            local row=H.Create("Frame",{
+                Size=UDim2.new(1,-10,0,78), BackgroundColor3=C.card,
+                BorderSizePixel=0,LayoutOrder=i,ZIndex=4
+            },list)
+            H.Corner(row,9); H.Stroke(row,C.border)
+            local icon=H.Create("ImageLabel",{
+                Position=UDim2.fromOffset(10,10),Size=UDim2.fromOffset(58,58),
+                Image="rbxthumb://type=Asset&id="..item.id.."&w=150&h=150",
+                BackgroundColor3=C.bg,BorderSizePixel=0,ZIndex=5
             },row)
-            H.Corner(addButton,7)
-            H.Stroke(addButton,C.border,1)
+            H.Corner(icon,7)
+            local name=H.Label(row,"Asset "..item.id,12,C.text,true)
+            name.Position=UDim2.fromOffset(78,9);name.Size=UDim2.new(1,-170,0,22)
+            name.TextTruncate=Enum.TextTruncate.AtEnd;name.ZIndex=5
+            local typeLabel=H.Label(row,"Loading creator and price...",10,C.muted)
+            typeLabel.Position=UDim2.fromOffset(78,34);typeLabel.Size=UDim2.new(1,-170,0,30)
+            typeLabel.TextTruncate=Enum.TextTruncate.AtEnd;typeLabel.ZIndex=5
+            local addButton=H.Create("TextButton",{
+                Name="AddToLarp",AnchorPoint=Vector2.new(1,.5),
+                Position=UDim2.new(1,-10,.5,0),Size=UDim2.fromOffset(84,30),
+                Text="ADD",Font=Enum.Font.GothamBold,TextSize=12,
+                TextColor3=C.purple,BackgroundColor3=C.hover,
+                BorderSizePixel=0,AutoButtonColor=false,ZIndex=6
+            },row)
+            H.Corner(addButton,8);H.Stroke(addButton,C.purple)
             local function alreadyAdded()
                 for _, existing in ipairs(LarpItems) do
                     if existing.id==item.id then return true end
@@ -8169,11 +8197,11 @@ function H.OpenLarpInspection(target)
             end
             local function refreshAdd()
                 if alreadyAdded() then
-                    addButton.Text="Already Added"
+                    addButton.Text="ADDED"
                     addButton.TextColor3=C.muted
                 else
-                    addButton.Text="Add to Larp"
-                    addButton.TextColor3=C.text
+                    addButton.Text="ADD"
+                    addButton.TextColor3=C.purple
                 end
             end
             refreshAdd()
@@ -8181,7 +8209,7 @@ function H.OpenLarpInspection(target)
                 if alreadyAdded() then refreshAdd(); return end
                 if LarpBusy[item.id] then return end
                 LarpBusy[item.id]=true
-                addButton.Text="Adding..."
+                addButton.Text="ADDING"
                 task.spawn(function()
                     local ok,info=pcall(function()
                         return H.MarketplaceService:GetProductInfo(item.id,Enum.InfoType.Asset)
@@ -8246,7 +8274,7 @@ function H.OpenLarpInspection(target)
                 end
             end)
         end
-        list.CanvasSize=UDim2.fromOffset(0,math.max(0,#items*68+42))
+        list.CanvasSize=UDim2.fromOffset(0,math.max(0,#items*84+42))
     end
     render()
     task.spawn(function()
@@ -8266,7 +8294,7 @@ function H.OpenLarpInspection(target)
             task.wait(1)
         end
     end)
-    print("[KHASTIFY LARP INSPECT V158] Opened for "..target.Name)
+    print("[KHASTIFY LARP INSPECT V159] Opened for "..target.Name)
 end
 
 H.Bind(Run.RenderStepped, function()
@@ -8323,7 +8351,7 @@ end)
 
 task.spawn(H.StartSharedLarp)
 
--- V158: Independent LARP character lifecycle watcher.
+-- V159: Independent LARP character lifecycle watcher.
 -- The general respawn callback may yield or error before reaching LARP.
 -- Listen separately and also observe LP.Character for missed events.
 H.LarpObservedCharacter = LP.Character
@@ -8335,13 +8363,13 @@ function H.LarpOnNewCharacter(character)
     if H.LarpObservedCharacter == character and H.LarpRestoreTarget == character then return end
     H.LarpObservedCharacter = character
     H.LarpRestoreTarget = character
-    print("[KHASTIFY LARP V158] Character detected")
+    print("[KHASTIFY LARP V159] Character detected")
     task.spawn(function()
         local humanoid = character:FindFirstChildOfClass("Humanoid")
             or character:WaitForChild("Humanoid", 15)
         if not Alive or LP.Character ~= character then return end
         if not humanoid then
-            warn("[KHASTIFY LARP V158] New character missing Humanoid")
+            warn("[KHASTIFY LARP V159] New character missing Humanoid")
             return
         end
         LarpBindDeath(character)
@@ -8355,7 +8383,7 @@ function H.LarpOnNewCharacter(character)
             H.LarpRestoreFast(character)
             return
         end
-        print("[KHASTIFY LARP V158] Respawn detected; starting ON toggles")
+        print("[KHASTIFY LARP V159] Respawn detected; starting ON toggles")
         -- A new generation supersedes an old restore task.
         H.LarpRestoreGeneration += 1
         local generation = H.LarpRestoreGeneration
@@ -8369,7 +8397,7 @@ function H.LarpOnNewCharacter(character)
                     if not ok or not success then
                         remaining += 1
                         if attempt == 20 then
-                            warn("[KHASTIFY LARP V158] Re-equip failed:",
+                            warn("[KHASTIFY LARP V159] Re-equip failed:",
                                 tostring(item.name), tostring(ok and reason or success))
                         end
                     end
@@ -8381,7 +8409,7 @@ function H.LarpOnNewCharacter(character)
                 if H.LarpDeathSnapshot == snapshot then
                     H.LarpDeathSnapshot = nil
                 end
-                print("[KHASTIFY LARP V158] All saved items toggled ON")
+                print("[KHASTIFY LARP V159] All saved items toggled ON")
                 break
             end
             task.wait(0.4)
@@ -8611,7 +8639,7 @@ _G.KHASTIFY_HUB_CLEANUP = function()
 end
 
 print("====================================")
-print("KHASTIFY'S UNIVERSAL HUB V158")
+print("KHASTIFY'S UNIVERSAL HUB V159")
 print("FRIENDS FILTER / INVISIBLE VISUAL UPDATE")
 print("FAVORITES SYSTEM ADDED")
 print("CHARMS ESP ADDED")
