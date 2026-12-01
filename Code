@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V149
+    KHASTIFY'S UNIVERSAL HUB V150
 
     NEW:
     - Favorites category
@@ -6715,7 +6715,7 @@ end
 -- Restore each enabled 3D asset independently.  One slow catalog request
 -- must not block the other accessories from appearing on the avatar.
 -- The actual mesh, attachment weld, and saved offsets are unchanged.
--- V149: A new character invalidates all previous attachment bookkeeping.
+-- V150: A new character invalidates all previous attachment bookkeeping.
 -- Keep enabled preferences untouched; only clear references to the old rig.
 H.LarpRestoreGeneration = 0
 H.LarpDeathSnapshot = nil
@@ -6739,7 +6739,7 @@ local function LarpCaptureDeath(character)
     H.LarpDeathSnapshot = snapshot
     H.LarpPendingRespawn = true
     if LarpRender then LarpRender() end
-    print("[KHASTIFY LARP V149] Death detected; loadout toggled OFF")
+    print("[KHASTIFY LARP V150] Death detected; loadout toggled OFF")
 end
 
 local function LarpBindDeath(character)
@@ -7571,12 +7571,12 @@ H.Bind(Run.Heartbeat, function(dt)
     end
 end)
 
-       -- V149 SHARED LARP: independent Firebase relay, isolated from local respawn.
+       -- V150 SHARED LARP: independent Firebase relay, isolated from local respawn.
 -- Only participants running this script render remote cosmetic accessories.
 H.StartSharedLarp = function()
     if H.SharedLarp and H.SharedLarp.running then return end
     local HttpService = game:GetService("HttpService")
-    local Shared = {remote = {}, cache = {}, lastPublished = "", running = true}
+    local Shared = {remote = {}, cache = {}, lastPublished = "", running = true, loading = {}}
     H.SharedLarp = Shared
     local DB = "https://khastify-hub-default-rtdb.firebaseio.com"
     local KEY = "AIzaSyB4Vz116qthqtT-sWFBhPH4w0XO-zFh4bQ"
@@ -7588,7 +7588,7 @@ H.StartSharedLarp = function()
     local function warning(name, err)
         if not warned[name] or os.clock() - warned[name] > 20 then
             warned[name] = os.clock()
-            warn("[KHASTIFY SHARED LARP V149] " .. name .. ": " .. tostring(err))
+            warn("[KHASTIFY SHARED LARP V150] " .. name .. ": " .. tostring(err))
         end
     end
     local function httpJson(method, url, data)
@@ -7709,6 +7709,7 @@ H.StartSharedLarp = function()
             -- Keep template in memory (Parent nil is intentional).
             Shared.cache[assetId] = template
         end
+        if not template then warning("Asset load " .. tostring(assetId), "Roblox asset loading returned no accessory; check asset permissions/type") end
         return template
     end
     local function validEntry(entry)
@@ -7804,13 +7805,7 @@ H.StartSharedLarp = function()
                 end
             end
         end
-        for key, item in pairs(state.instances) do
-            if not wanted[key] then
-                if item._bodyChanges then LarpRestoreBodyPart(item) end
-                if item.instance then pcall(function() item.instance:Destroy() end) end
-                state.instances[key] = nil
-            end
-        end
+
     end
     local function updateRemote(data)
         local seen = {}
@@ -7836,6 +7831,17 @@ H.StartSharedLarp = function()
                             or (os.clock() - (state.lastAttempt or 0) > 4
                                 and state.incomplete) then
                             state.generation += 1
+                            local desired = {}
+                            for _, entry in ipairs(entries) do
+                                if validEntry(entry) then desired[tostring(entry.assetId)] = true end
+                            end
+                            for key, item in pairs(state.instances) do
+                                if state.character ~= char or not desired[key] then
+                                    if item._bodyChanges then LarpRestoreBodyPart(item) end
+                                    if item.instance then pcall(function() item.instance:Destroy() end) end
+                                    state.instances[key] = nil
+                                end
+                            end
                             if state.character ~= char then
                                 for _, item in pairs(state.instances) do
                                     if item._bodyChanges then LarpRestoreBodyPart(item) end
@@ -7847,7 +7853,12 @@ H.StartSharedLarp = function()
                             state.lastAttempt = os.clock()
                             state.incomplete = false
                             local gen = state.generation
-                            if char then task.spawn(applyRemote, userId, entries, gen, char) end
+                            if char then
+                                -- Load each cosmetic concurrently instead of blocking the entire remote avatar.
+                                for _, entry in ipairs(entries) do
+                                    task.spawn(applyRemote, userId, {entry}, gen, char)
+                                end
+                            end
                         end
                     end
                 end
@@ -7878,21 +7889,29 @@ H.StartSharedLarp = function()
                 local payload = {playerId = LP.UserId, updatedAt = os.time(), accessories = items}
                 local _, writeErr = httpJson("PUT", DB .. path .. "/" .. uid .. ".json?auth=" .. token, payload)
                 if writeErr then warning("Publish", writeErr) end
-                if signature ~= Shared.lastPublished then
+                if not writeErr and signature ~= Shared.lastPublished then
                     Shared.lastPublished = signature
-                    print("[KHASTIFY SHARED LARP V149] Published " .. #items .. " equipped items")
+                    print("[KHASTIFY SHARED LARP V150] Published " .. #items .. " equipped items")
                 end
                 local records, readErr = httpJson("GET", DB .. path .. ".json?auth=" .. token)
                 if readErr then warning("Receive", readErr)
-                else updateRemote(records) end
+                else
+                    updateRemote(records)
+                    if not Shared._receivedOnce then
+                        Shared._receivedOnce = true
+                        local n = 0
+                        if type(records) == "table" then for _ in pairs(records) do n += 1 end end
+                        print("[KHASTIFY SHARED LARP V150] Relay read successful; participants: " .. n)
+                    end
+                end
             else
                 warning("Authentication", err)
             end
-            task.wait(1)
+            task.wait(0.75)
         end
         for id in pairs(Shared.remote) do destroyUser(id) end
     end)
-    print("[KHASTIFY SHARED LARP V149] Relay started; same-server participants only")
+    print("[KHASTIFY SHARED LARP V150] Relay started; same-server participants only")
 end
 H.Bind(Run.RenderStepped, function()
     if State.invisible then
@@ -7948,7 +7967,7 @@ end)
 
 task.spawn(H.StartSharedLarp)
 
--- V149: Independent LARP character lifecycle watcher.
+-- V150: Independent LARP character lifecycle watcher.
 -- The general respawn callback may yield or error before reaching LARP.
 -- Listen separately and also observe LP.Character for missed events.
 H.LarpObservedCharacter = LP.Character
@@ -7960,13 +7979,13 @@ function H.LarpOnNewCharacter(character)
     if H.LarpObservedCharacter == character and H.LarpRestoreTarget == character then return end
     H.LarpObservedCharacter = character
     H.LarpRestoreTarget = character
-    print("[KHASTIFY LARP V149] Character detected")
+    print("[KHASTIFY LARP V150] Character detected")
     task.spawn(function()
         local humanoid = character:FindFirstChildOfClass("Humanoid")
             or character:WaitForChild("Humanoid", 15)
         if not Alive or LP.Character ~= character then return end
         if not humanoid then
-            warn("[KHASTIFY LARP V149] New character missing Humanoid")
+            warn("[KHASTIFY LARP V150] New character missing Humanoid")
             return
         end
         LarpBindDeath(character)
@@ -7980,7 +7999,7 @@ function H.LarpOnNewCharacter(character)
             H.LarpRestoreFast(character)
             return
         end
-        print("[KHASTIFY LARP V149] Respawn detected; starting ON toggles")
+        print("[KHASTIFY LARP V150] Respawn detected; starting ON toggles")
         -- A new generation supersedes an old restore task.
         H.LarpRestoreGeneration += 1
         local generation = H.LarpRestoreGeneration
@@ -7994,7 +8013,7 @@ function H.LarpOnNewCharacter(character)
                     if not ok or not success then
                         remaining += 1
                         if attempt == 20 then
-                            warn("[KHASTIFY LARP V149] Re-equip failed:",
+                            warn("[KHASTIFY LARP V150] Re-equip failed:",
                                 tostring(item.name), tostring(ok and reason or success))
                         end
                     end
@@ -8006,7 +8025,7 @@ function H.LarpOnNewCharacter(character)
                 if H.LarpDeathSnapshot == snapshot then
                     H.LarpDeathSnapshot = nil
                 end
-                print("[KHASTIFY LARP V149] All saved items toggled ON")
+                print("[KHASTIFY LARP V150] All saved items toggled ON")
                 break
             end
             task.wait(0.4)
@@ -8236,7 +8255,7 @@ _G.KHASTIFY_HUB_CLEANUP = function()
 end
 
 print("====================================")
-print("KHASTIFY'S UNIVERSAL HUB V149")
+print("KHASTIFY'S UNIVERSAL HUB V150")
 print("FRIENDS FILTER / INVISIBLE VISUAL UPDATE")
 print("FAVORITES SYSTEM ADDED")
 print("CHARMS ESP ADDED")
