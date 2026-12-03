@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V171
+    KHASTIFY'S UNIVERSAL HUB V172
 
     NEW:
     - Favorites category
@@ -306,6 +306,7 @@ end
 
 local IconDrawers = {
     larp = H.DrawLarp,
+    emotes = H.DrawPlayers,
     commands = H.DrawCommands,
     players = H.DrawPlayers,
     servers = H.DrawServers
@@ -2812,7 +2813,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v171", 11, C.muted
+    Sidebar, "universal hub v172", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -2940,9 +2941,30 @@ H.Bind(HeaderStopMosquito.MouseButton1Click, function()
     H.StopMosquito()
 end)
 
+-- V172: The Stop Emote control is permanently visible on the Emotes page.
+local StopCurrentEmote = function() end
+local HeaderStopEmote = H.Create("TextButton", {
+    Name = "HeaderStopEmote",
+    AnchorPoint = Vector2.new(1, 0.5),
+    Position = UDim2.new(1, -80, 0, 28),
+    Size = UDim2.fromOffset(104, 29),
+    BackgroundColor3 = C.hover,
+    BorderSizePixel = 0,
+    Text = "Stop Emote",
+    TextColor3 = C.purple,
+    Font = Enum.Font.GothamBold,
+    TextSize = 11,
+    AutoButtonColor = false,
+    Visible = false,
+    ZIndex = 5
+}, Topbar)
+H.ActionButtonStyle(HeaderStopEmote, 10)
+H.Bind(HeaderStopEmote.MouseButton1Click, function() StopCurrentEmote() end)
+
 UpdateHeaderSpyButton = function()
     HeaderStopSpy.Visible = (Active == "Players")
     HeaderStopMosquito.Visible = (Active == "Players")
+    HeaderStopEmote.Visible = (Active == "Emotes")
 end
 
 --==================================================
@@ -3043,6 +3065,7 @@ H.Bind(
 local Navigation = {
     {"Commands", "commands"},
     {"Players", "players"},
+    {"Emotes", "emotes"},
     {"Larp", "larp"},
     {"Servers", "servers"},
     {"Settings", "settings"}
@@ -6908,6 +6931,346 @@ Sections.Larp = function()
     LarpRender()
 end
 
+
+--==================================================
+-- V172 EMOTES: LARP-style saved animation IDs
+--==================================================
+local EmoteFile = "KHASTIFY_Universal_Hub_Emotes.json"
+local EmoteItems = {}
+local EmoteModal
+local EmoteControls
+local EmoteRemoveMode = false
+local EmoteTrack
+local EmotePlayingId
+local EmotePlayGeneration = 0
+local EmoteStatusLabel
+local EmoteRender
+
+local function EmoteSave()
+    local items = {}
+    for _, item in ipairs(EmoteItems) do
+        items[#items + 1] = {
+            id = item.id,
+            name = item.name,
+            creator = item.creator
+        }
+    end
+    H.WriteJSON(EmoteFile, {items = items})
+end
+
+do
+    local saved = H.ReadJSON(EmoteFile)
+    if saved and type(saved.items) == "table" then
+        for _, item in ipairs(saved.items) do
+            local id = tonumber(item.id)
+            if id and id > 0 and #EmoteItems < 200 then
+                EmoteItems[#EmoteItems + 1] = {
+                    id = id,
+                    name = tostring(item.name or ("Animation " .. id)),
+                    creator = tostring(item.creator or "Unknown")
+                }
+            end
+        end
+    end
+end
+
+local function EmoteStatus(message)
+    if EmoteStatusLabel and EmoteStatusLabel.Parent then
+        EmoteStatusLabel.Text = message
+    end
+end
+
+StopCurrentEmote = function()
+    EmotePlayGeneration += 1
+    local track = EmoteTrack
+    EmoteTrack = nil
+    EmotePlayingId = nil
+    if track then
+        pcall(function() track:Stop(0.12) end)
+        pcall(function() track:Destroy() end)
+    end
+    EmoteStatus("Add or remove emotes")
+    if Alive and Active == "Emotes" and EmoteRender then
+        EmoteRender()
+    end
+end
+
+local function EmotePlay(item)
+    if EmotePlayingId == item.id then
+        StopCurrentEmote()
+        return
+    end
+    StopCurrentEmote()
+    local character = LP.Character
+    local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+    if not humanoid then
+        EmoteStatus("Character is not ready")
+        return
+    end
+    local animator = humanoid:FindFirstChildOfClass("Animator")
+    if not animator then
+        EmoteStatus("Character Animator unavailable")
+        return
+    end
+    local animation = Instance.new("Animation")
+    animation.AnimationId = "rbxassetid://" .. tostring(item.id)
+    local generation = EmotePlayGeneration
+    local ok, trackOrError = pcall(function()
+        return animator:LoadAnimation(animation)
+    end)
+    animation:Destroy()
+    if not ok then
+        EmoteStatus("Cannot load animation: " .. tostring(trackOrError):sub(1, 75))
+        return
+    end
+    local track = trackOrError
+    if generation ~= EmotePlayGeneration then
+        track:Destroy()
+        return
+    end
+    EmoteTrack = track
+    EmotePlayingId = item.id
+    track.Priority = Enum.AnimationPriority.Action
+    track.Looped = false
+    local started, err = pcall(function() track:Play(0.15) end)
+    if not started then
+        StopCurrentEmote()
+        EmoteStatus("Playback failed: " .. tostring(err):sub(1, 75))
+        return
+    end
+    H.Bind(track.Stopped, function()
+        if EmoteTrack == track then StopCurrentEmote() end
+    end)
+    EmoteStatus("Playing " .. item.name)
+    if EmoteRender then EmoteRender() end
+end
+
+H.Bind(UIS.InputBegan, function(input, processed)
+    if processed or not EmoteTrack then return end
+    local key = input.KeyCode
+    if key == Enum.KeyCode.W or key == Enum.KeyCode.A
+        or key == Enum.KeyCode.S or key == Enum.KeyCode.D then
+        StopCurrentEmote()
+    end
+end)
+H.Bind(LP.CharacterAdded, function()
+    StopCurrentEmote()
+end)
+
+EmoteRender = function()
+    if Active ~= "Emotes" then return end
+    H.ClearList()
+    for index, item in ipairs(EmoteItems) do
+        local card = H.MakeCard(78, index)
+        local icon = H.Create("ImageLabel", {
+            Position = UDim2.fromOffset(10, 10),
+            Size = UDim2.fromOffset(58, 58),
+            BackgroundColor3 = C.bg,
+            BorderSizePixel = 0,
+            Image = "rbxthumb://type=Asset&id=" .. tostring(item.id) .. "&w=150&h=150"
+        }, card)
+        H.Corner(icon, 7)
+        local title = H.Label(card, item.name, 13, C.text, true)
+        title.Position = UDim2.fromOffset(78, 9)
+        title.Size = UDim2.new(1, -168, 0, 21)
+        local creator = H.Label(card, item.creator, 11, C.muted)
+        creator.Position = UDim2.fromOffset(78, 31)
+        creator.Size = UDim2.new(1, -168, 0, 17)
+        local idLabel = H.Label(card, tostring(item.id), 10, C.faint)
+        idLabel.Position = UDim2.fromOffset(78, 52)
+        idLabel.Size = UDim2.new(1, -168, 0, 16)
+        local playing = EmotePlayingId == item.id
+        local button = H.Create("TextButton", {
+            Position = UDim2.new(1, -120, 0, 24),
+            Size = UDim2.fromOffset(76, 30),
+            Text = EmoteRemoveMode and "REMOVE" or (playing and "STOP" or "PLAY"),
+            TextColor3 = C.purple,
+            Font = Enum.Font.GothamBold,
+            TextSize = 12,
+            BackgroundColor3 = C.hover,
+            BorderSizePixel = 0,
+            AutoButtonColor = false
+        }, card)
+        H.Corner(button, 8)
+        H.Stroke(button, C.purple)
+        H.Bind(button.MouseButton1Click, function()
+            if EmoteRemoveMode then
+                if EmotePlayingId == item.id then StopCurrentEmote() end
+                for i, candidate in ipairs(EmoteItems) do
+                    if candidate == item then table.remove(EmoteItems, i); break end
+                end
+                EmoteSave()
+                EmoteStatus("Removed " .. item.name)
+                EmoteRender()
+            else
+                EmotePlay(item)
+            end
+        end)
+        local arrow = H.Label(card, "›", 24, C.purple, true)
+        arrow.Position = UDim2.new(1, -32, 0, 20)
+        arrow.Size = UDim2.fromOffset(20, 32)
+        H.AddEntry(card, item.name .. " " .. item.creator .. " " .. item.id, "All")
+    end
+    H.Filter()
+end
+
+local function EmotePrompt()
+    if EmoteModal then EmoteModal:Destroy() end
+    local overlay = H.Create("Frame", {
+        Size = UDim2.fromScale(1, 1),
+        BackgroundColor3 = Color3.fromRGB(4, 4, 8),
+        BackgroundTransparency = 0.25,
+        BorderSizePixel = 0,
+        ZIndex = 50
+    }, Window)
+    EmoteModal = overlay
+    local panel = H.Create("Frame", {
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        Position = UDim2.fromScale(0.5, 0.5),
+        Size = UDim2.fromOffset(300, 160),
+        BackgroundColor3 = C.card,
+        BorderSizePixel = 0,
+        ZIndex = 51
+    }, overlay)
+    H.Corner(panel, 12)
+    H.Stroke(panel, C.border)
+    AddPopupShadow(panel, overlay, 12)
+    AddPopupTopography(panel, 300)
+    local heading = H.Label(panel, "Add emote ID", 15, C.text, true)
+    heading.Position = UDim2.fromOffset(15, 12)
+    heading.Size = UDim2.new(1, -30, 0, 25)
+    heading.ZIndex = 52
+    local input = H.Create("TextBox", {
+        Position = UDim2.fromOffset(15, 48),
+        Size = UDim2.new(1, -30, 0, 37),
+        BackgroundColor3 = C.bg,
+        BorderSizePixel = 0,
+        PlaceholderText = "Enter Roblox animation asset ID",
+        Text = "",
+        TextColor3 = C.text,
+        PlaceholderColor3 = C.faint,
+        Font = Enum.Font.Gotham,
+        TextSize = 13,
+        ClearTextOnFocus = false,
+        ZIndex = 52
+    }, panel)
+    H.Corner(input, 7)
+    local feedback = H.Label(panel, "", 10, C.muted)
+    feedback.Position = UDim2.fromOffset(15, 87)
+    feedback.Size = UDim2.new(1, -30, 0, 17)
+    feedback.ZIndex = 52
+    local function modalButton(label, x)
+        local button = H.Create("TextButton", {
+            Position = UDim2.fromOffset(x, 113),
+            Size = UDim2.fromOffset(x == 15 and 126 or 128, 32),
+            BackgroundColor3 = x == 15 and C.hover or C.purple,
+            Text = label,
+            TextColor3 = C.text,
+            Font = Enum.Font.GothamBold,
+            TextSize = 12,
+            BorderSizePixel = 0,
+            ZIndex = 52
+        }, panel)
+        H.Corner(button, 7)
+        return button
+    end
+    local cancel = modalButton("Cancel", 15)
+    local add = modalButton("Add", 157)
+    H.Bind(cancel.MouseButton1Click, function()
+        overlay:Destroy()
+        EmoteModal = nil
+    end)
+    local checking = false
+    H.Bind(add.MouseButton1Click, function()
+        if checking then return end
+        local id = tonumber(input.Text:match("^%s*(%d+)%s*$"))
+        if not id or id < 1 then
+            feedback.Text = "Enter a valid numeric animation ID"
+            return
+        end
+        for _, item in ipairs(EmoteItems) do
+            if item.id == id then
+                feedback.Text = "This emote is already saved"
+                return
+            end
+        end
+        checking = true
+        feedback.Text = "Checking animation asset..."
+        task.spawn(function()
+            local ok, info = pcall(function()
+                return H.MarketplaceService:GetProductInfo(id, Enum.InfoType.Asset)
+            end)
+            checking = false
+            if not overlay.Parent then return end
+            -- Roblox animation assets use AssetTypeId 24.
+            if not ok or not info or info.AssetTypeId ~= 24 then
+                feedback.Text = "Invalid or inaccessible animation ID"
+                return
+            end
+            if #EmoteItems >= 200 then
+                feedback.Text = "Maximum 200 saved emotes"
+                return
+            end
+            EmoteItems[#EmoteItems + 1] = {
+                id = id,
+                name = tostring(info.Name or ("Animation " .. id)),
+                creator = (info.Creator and info.Creator.Name) or "Unknown"
+            }
+            EmoteSave()
+            overlay:Destroy()
+            EmoteModal = nil
+            EmoteRender()
+        end)
+    end)
+end
+
+local function EmoteBuildControls()
+    if EmoteControls then EmoteControls:Destroy() end
+    local bar = H.Create("Frame", {
+        Position = UDim2.fromOffset(17, 132),
+        Size = UDim2.new(1, -34, 0, 35),
+        BackgroundTransparency = 1,
+        BorderSizePixel = 0
+    }, Main)
+    EmoteControls = bar
+    local function makeButton(label, x, anchor)
+        local button = H.Create("TextButton", {
+            AnchorPoint = anchor or Vector2.zero,
+            Position = x,
+            Size = UDim2.fromOffset(84, 31),
+            BackgroundColor3 = C.hover,
+            Text = label,
+            TextColor3 = C.purple,
+            Font = Enum.Font.GothamBold,
+            TextSize = 12,
+            BorderSizePixel = 0
+        }, bar)
+        H.Corner(button, 10)
+        H.Stroke(button, C.purple)
+        return button
+    end
+    local add = makeButton("Add", UDim2.fromOffset(0, 2))
+    local remove = makeButton(EmoteRemoveMode and "Cancel" or "Remove",
+        UDim2.new(1, 0, 0, 2), Vector2.new(1, 0))
+    EmoteStatusLabel = H.Label(bar, "Add or remove emotes", 11, C.muted)
+    EmoteStatusLabel.Position = UDim2.fromOffset(89, 3)
+    EmoteStatusLabel.Size = UDim2.new(1, -178, 0, 29)
+    EmoteStatusLabel.TextXAlignment = Enum.TextXAlignment.Center
+    H.Bind(add.MouseButton1Click, EmotePrompt)
+    H.Bind(remove.MouseButton1Click, function()
+        EmoteRemoveMode = not EmoteRemoveMode
+        remove.Text = EmoteRemoveMode and "Cancel" or "Remove"
+        EmoteStatus(EmoteRemoveMode and "Select an emote to remove" or "Add or remove emotes")
+        EmoteRender()
+    end)
+end
+
+Sections.Emotes = function()
+    Categories.Visible = false
+    EmoteBuildControls()
+    EmoteRender()
+end
+
 Sections.Servers = function()
     CurrentCategory = "All"
     H.AddCategory("All")
@@ -7229,11 +7592,13 @@ ShowSection = function(name)
     end
 
     if LarpModal then LarpCloseModal() end
+    if EmoteModal then EmoteModal:Destroy(); EmoteModal = nil end
+    if EmoteControls then EmoteControls:Destroy(); EmoteControls = nil end
     if LarpControls and LarpControls.frame then
         LarpControls.frame:Destroy()
         LarpControls = nil
     end
-    Categories.Visible = name ~= "Larp"
+    Categories.Visible = name ~= "Larp" and name ~= "Emotes"
 
     Active = name
     CurrentCategory = "All"
@@ -7245,8 +7610,8 @@ ShowSection = function(name)
     H.UpdateHeadingIcon(name)
 
     SearchBox.Text = ""
-    SearchBox.PlaceholderText = (name == "Larp")
-        and "search accessories..."
+    SearchBox.PlaceholderText = (name == "Larp" and "search accessories...")
+        or (name == "Emotes" and "search emotes...")
         or ("search " .. name:lower() .. "...")
 
     Heading.Text = name:lower()
@@ -8891,6 +9256,7 @@ _G.KHASTIFY_HUB_CLEANUP = function()
     GTAActive = false
     H.StopMosquito()
     Alive = false
+    StopCurrentEmote()
     PlayerGeneration += 1
 
     if Spy.active then
@@ -8941,7 +9307,7 @@ _G.KHASTIFY_HUB_CLEANUP = function()
 end
 
 print("====================================")
-print("KHASTIFY'S UNIVERSAL HUB V171")
+print("KHASTIFY'S UNIVERSAL HUB V172")
 print("FRIENDS FILTER / INVISIBLE VISUAL UPDATE")
 print("FAVORITES SYSTEM ADDED")
 print("CHARMS ESP ADDED")
