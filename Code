@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V172
+    KHASTIFY'S UNIVERSAL HUB V173
 
     NEW:
     - Favorites category
@@ -2813,7 +2813,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v172", 11, C.muted
+    Sidebar, "universal hub v173", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -2942,7 +2942,7 @@ H.Bind(HeaderStopMosquito.MouseButton1Click, function()
 end)
 
 -- V172: The Stop Emote control is permanently visible on the Emotes page.
-local StopCurrentEmote = function() end
+H.StopCurrentEmote = function() end
 local HeaderStopEmote = H.Create("TextButton", {
     Name = "HeaderStopEmote",
     AnchorPoint = Vector2.new(1, 0.5),
@@ -2959,7 +2959,7 @@ local HeaderStopEmote = H.Create("TextButton", {
     ZIndex = 5
 }, Topbar)
 H.ActionButtonStyle(HeaderStopEmote, 10)
-H.Bind(HeaderStopEmote.MouseButton1Click, function() StopCurrentEmote() end)
+H.Bind(HeaderStopEmote.MouseButton1Click, function() H.StopCurrentEmote() end)
 
 UpdateHeaderSpyButton = function()
     HeaderStopSpy.Visible = (Active == "Players")
@@ -6933,8 +6933,9 @@ end
 
 
 --==================================================
--- V172 EMOTES: LARP-style saved animation IDs
+-- V173 EMOTES: LARP-style saved animation IDs
 --==================================================
+function H.InitEmotes()
 local EmoteFile = "KHASTIFY_Universal_Hub_Emotes.json"
 local EmoteItems = {}
 local EmoteModal
@@ -6980,7 +6981,7 @@ local function EmoteStatus(message)
     end
 end
 
-StopCurrentEmote = function()
+H.StopCurrentEmote = function()
     EmotePlayGeneration += 1
     local track = EmoteTrack
     EmoteTrack = nil
@@ -6997,10 +6998,10 @@ end
 
 local function EmotePlay(item)
     if EmotePlayingId == item.id then
-        StopCurrentEmote()
+        H.StopCurrentEmote()
         return
     end
-    StopCurrentEmote()
+    H.StopCurrentEmote()
     local character = LP.Character
     local humanoid = character and character:FindFirstChildOfClass("Humanoid")
     if not humanoid then
@@ -7034,12 +7035,12 @@ local function EmotePlay(item)
     track.Looped = false
     local started, err = pcall(function() track:Play(0.15) end)
     if not started then
-        StopCurrentEmote()
+        H.StopCurrentEmote()
         EmoteStatus("Playback failed: " .. tostring(err):sub(1, 75))
         return
     end
     H.Bind(track.Stopped, function()
-        if EmoteTrack == track then StopCurrentEmote() end
+        if EmoteTrack == track then H.StopCurrentEmote() end
     end)
     EmoteStatus("Playing " .. item.name)
     if EmoteRender then EmoteRender() end
@@ -7050,11 +7051,11 @@ H.Bind(UIS.InputBegan, function(input, processed)
     local key = input.KeyCode
     if key == Enum.KeyCode.W or key == Enum.KeyCode.A
         or key == Enum.KeyCode.S or key == Enum.KeyCode.D then
-        StopCurrentEmote()
+        H.StopCurrentEmote()
     end
 end)
 H.Bind(LP.CharacterAdded, function()
-    StopCurrentEmote()
+    H.StopCurrentEmote()
 end)
 
 EmoteRender = function()
@@ -7095,7 +7096,7 @@ EmoteRender = function()
         H.Stroke(button, C.purple)
         H.Bind(button.MouseButton1Click, function()
             if EmoteRemoveMode then
-                if EmotePlayingId == item.id then StopCurrentEmote() end
+                if EmotePlayingId == item.id then H.StopCurrentEmote() end
                 for i, candidate in ipairs(EmoteItems) do
                     if candidate == item then table.remove(EmoteItems, i); break end
                 end
@@ -7265,11 +7266,20 @@ local function EmoteBuildControls()
     end)
 end
 
+H.EmoteCleanup = function()
+    if EmoteModal then EmoteModal:Destroy(); EmoteModal = nil end
+    if EmoteControls then EmoteControls:Destroy(); EmoteControls = nil end
+    EmoteStatusLabel = nil
+end
+
 Sections.Emotes = function()
     Categories.Visible = false
     EmoteBuildControls()
     EmoteRender()
 end
+
+end -- H.InitEmotes: keep emote locals outside the top-level register budget
+H.InitEmotes()
 
 Sections.Servers = function()
     CurrentCategory = "All"
@@ -7592,8 +7602,7 @@ ShowSection = function(name)
     end
 
     if LarpModal then LarpCloseModal() end
-    if EmoteModal then EmoteModal:Destroy(); EmoteModal = nil end
-    if EmoteControls then EmoteControls:Destroy(); EmoteControls = nil end
+    if H.EmoteCleanup then H.EmoteCleanup() end
     if LarpControls and LarpControls.frame then
         LarpControls.frame:Destroy()
         LarpControls = nil
@@ -9256,7 +9265,7 @@ _G.KHASTIFY_HUB_CLEANUP = function()
     GTAActive = false
     H.StopMosquito()
     Alive = false
-    StopCurrentEmote()
+    H.StopCurrentEmote()
     PlayerGeneration += 1
 
     if Spy.active then
@@ -9307,7 +9316,7 @@ _G.KHASTIFY_HUB_CLEANUP = function()
 end
 
 print("====================================")
-print("KHASTIFY'S UNIVERSAL HUB V172")
+print("KHASTIFY'S UNIVERSAL HUB V173")
 print("FRIENDS FILTER / INVISIBLE VISUAL UPDATE")
 print("FAVORITES SYSTEM ADDED")
 print("CHARMS ESP ADDED")
