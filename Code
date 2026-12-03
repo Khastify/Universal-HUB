@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V175
+    KHASTIFY'S UNIVERSAL HUB V176
 
     NEW:
     - Favorites category
@@ -314,7 +314,6 @@ function H.DrawEmotes(parent, color)
     H.IconCircle(parent, 24, 79, 30, color)
     H.IconCircle(parent, 66, 67, 30, color)
     -- Small rhythm accent, separated from the note silhouette.
-    H.IconCircle(parent, 19, 22, 8, color)
 end
 
 local IconDrawers = {
@@ -2826,7 +2825,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v175", 11, C.muted
+    Sidebar, "universal hub v176", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -2954,30 +2953,12 @@ H.Bind(HeaderStopMosquito.MouseButton1Click, function()
     H.StopMosquito()
 end)
 
--- V172: The Stop Emote control is permanently visible on the Emotes page.
+-- Emotes can be stopped using movement or their individual card controls.
 H.StopCurrentEmote = function() end
-local HeaderStopEmote = H.Create("TextButton", {
-    Name = "HeaderStopEmote",
-    AnchorPoint = Vector2.new(1, 0.5),
-    Position = UDim2.new(1, -80, 0, 28),
-    Size = UDim2.fromOffset(104, 29),
-    BackgroundColor3 = C.hover,
-    BorderSizePixel = 0,
-    Text = "Stop Emote",
-    TextColor3 = C.purple,
-    Font = Enum.Font.GothamBold,
-    TextSize = 11,
-    AutoButtonColor = false,
-    Visible = false,
-    ZIndex = 5
-}, Topbar)
-H.ActionButtonStyle(HeaderStopEmote, 10)
-H.Bind(HeaderStopEmote.MouseButton1Click, function() H.StopCurrentEmote() end)
 
 UpdateHeaderSpyButton = function()
     HeaderStopSpy.Visible = (Active == "Players")
     HeaderStopMosquito.Visible = (Active == "Players")
-    HeaderStopEmote.Visible = (Active == "Emotes")
 end
 
 --==================================================
@@ -4132,7 +4113,26 @@ Sections.Commands = function()
     -- Captured before disabling Invisible so the visible location is preserved.
     local VoidReturnPivot = nil
 
-    H.Action("Void", "Movement", "Immediately launch your character downward", function()
+    -- V176: Void keeps pushing downward until death or character replacement.
+    -- Store the active connections in H so cleanup and repeat activation can
+    -- safely stop the old loop without allocating additional top-level locals.
+    function H.StopVoidLaunch()
+        if H.VoidHeartbeat then
+            H.VoidHeartbeat:Disconnect()
+            H.VoidHeartbeat = nil
+        end
+        if H.VoidDied then
+            H.VoidDied:Disconnect()
+            H.VoidDied = nil
+        end
+        if H.VoidCharacterAdded then
+            H.VoidCharacterAdded:Disconnect()
+            H.VoidCharacterAdded = nil
+        end
+    end
+
+    H.Action("Void", "Movement", "Launch downward continuously until death", function()
+        H.StopVoidLaunch()
         -- Save the position the player was at before Void starts.
         local currentCharacter = H.Char()
         local currentPivot = currentCharacter and currentCharacter:GetPivot()
@@ -4150,24 +4150,23 @@ Sections.Commands = function()
         local character = H.Char()
         local root = character and character:FindFirstChild("HumanoidRootPart")
         local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-        if not root then return end
+        if not root or not humanoid or humanoid.Health <= 0 then return end
 
-        root.Anchored = false
-        if humanoid then
-            humanoid.PlatformStand = false
-            humanoid:ChangeState(Enum.HumanoidStateType.Freefall)
-        end
-
-        -- Apply immediately in the button callback, not after the next Heartbeat.
         local downward = Vector3.new(0, -9500, 0)
+        root.Anchored = false
+        humanoid.PlatformStand = false
+        humanoid:ChangeState(Enum.HumanoidStateType.Freefall)
         root.AssemblyLinearVelocity = downward
 
-        -- Maintain the launch briefly against gravity controllers and damping.
-        local started = os.clock()
-        local connection
-        connection = Run.Heartbeat:Connect(function()
-            if not root.Parent or os.clock() - started >= 2 then
-                connection:Disconnect()
+        H.VoidDied = humanoid.Died:Connect(H.StopVoidLaunch)
+        H.VoidCharacterAdded = LP.CharacterAdded:Connect(function(newCharacter)
+            if newCharacter ~= character then H.StopVoidLaunch() end
+        end)
+        H.VoidHeartbeat = Run.Heartbeat:Connect(function()
+            if not Alive or LP.Character ~= character or not character.Parent
+                or not root.Parent or not humanoid.Parent
+                or humanoid.Health <= 0 or humanoid:GetState() == Enum.HumanoidStateType.Dead then
+                H.StopVoidLaunch()
                 return
             end
             root.Anchored = false
@@ -9325,6 +9324,7 @@ _G.KHASTIFY_HUB_CLEANUP = function()
     H.StopMosquito()
     Alive = false
     H.StopCurrentEmote()
+    if H.StopVoidLaunch then H.StopVoidLaunch() end
     PlayerGeneration += 1
 
     if Spy.active then
@@ -9375,7 +9375,7 @@ _G.KHASTIFY_HUB_CLEANUP = function()
 end
 
 print("====================================")
-print("KHASTIFY'S UNIVERSAL HUB V175")
+print("KHASTIFY'S UNIVERSAL HUB V176")
 print("FRIENDS FILTER / INVISIBLE VISUAL UPDATE")
 print("FAVORITES SYSTEM ADDED")
 print("CHARMS ESP ADDED")
