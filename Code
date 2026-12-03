@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V176
+    KHASTIFY'S UNIVERSAL HUB V178
 
     NEW:
     - Favorites category
@@ -399,6 +399,7 @@ local State = {
     gtaCinematicTP = true,
     gtaCinematicSpy = false,
     gtaCinematicMosquito = false,
+    gtaCinematicDistance = 200,
     airWalk = false,
     speed = Defaults.speed,
     jump = Defaults.jump,
@@ -416,7 +417,8 @@ local State = {
     uiY = 0.5
 }
 
-local PersistentKeys = {"fly", "flyAnim", "noclip", "infiniteJump", "clickTP", "gtaTeleport", "gtaCinematicTP", "gtaCinematicSpy", "gtaCinematicMosquito", "airWalk", "invisible", "headless", "freeze", "fullbright", "charms", "skeleton", "antiInvis"}
+State.gtaCinematicDistance = math.clamp(tonumber(State.gtaCinematicDistance) or 200, 1, 200)
+local PersistentKeys = {"fly", "flyAnim", "noclip", "infiniteJump", "clickTP", "gtaTeleport", "gtaCinematicTP", "gtaCinematicSpy", "gtaCinematicMosquito", "gtaCinematicDistance", "airWalk", "invisible", "headless", "freeze", "fullbright", "charms", "skeleton", "antiInvis"}
 local ESPColors = {charms = Color3.fromRGB(157,91,255), skeleton = Color3.fromRGB(157,91,255)}
 local function ColorToSave(color)
     return {math.floor(color.R*255+0.5),math.floor(color.G*255+0.5),math.floor(color.B*255+0.5)}
@@ -2825,7 +2827,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v176", 11, C.muted
+    Sidebar, "universal hub v178", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -3538,9 +3540,11 @@ function H.AddSlider(
     maximum,
     default,
     callback,
-    top
+    top,
+    minimum
 )
     top = top or 0
+    minimum = minimum or 0
 
     local title = H.Label(
         parent, name, 12, C.muted
@@ -3602,7 +3606,7 @@ function H.AddSlider(
 
     local fill = H.Create("Frame", {
         Size = UDim2.fromScale(
-            math.clamp(State[key] / maximum, 0, 1),
+            math.clamp((State[key] - minimum) / math.max(maximum - minimum, 1), 0, 1),
             1
         ),
         BackgroundColor3 = C.purple,
@@ -3614,7 +3618,7 @@ function H.AddSlider(
     local knob = H.Create("Frame", {
         AnchorPoint = Vector2.new(0.5, 0.5),
         Position = UDim2.fromScale(
-            math.clamp(State[key] / maximum, 0, 1),
+            math.clamp((State[key] - minimum) / math.max(maximum - minimum, 1), 0, 1),
             0.5
         ),
         Size = UDim2.fromOffset(11, 11),
@@ -3634,14 +3638,14 @@ function H.AddSlider(
 
         value = math.clamp(
             math.floor(value + 0.5),
-            0,
+            minimum,
             maximum
         )
 
         State[key] = value
         input.Text = tostring(value)
 
-        local percent = value / maximum
+        local percent = (value - minimum) / math.max(maximum - minimum, 1)
 
         fill.Size = UDim2.fromScale(percent, 1)
         knob.Position = UDim2.fromScale(percent, 0.5)
@@ -3679,7 +3683,7 @@ function H.AddSlider(
             1
         )
 
-        Apply(percent * maximum)
+        Apply(minimum + percent * (maximum - minimum))
     end
 
     H.Bind(hitbox.InputBegan, function(i)
@@ -4426,7 +4430,7 @@ function H.GTATeleport(character, destination, alwaysAnimate, arrivalAction, act
     end
     -- Never prevent an action: a cinematic is only a visual transition.
     if not State.gtaTeleport or not allowed
-        or (not alwaysAnimate and distance <= 200) or GTAActive then
+        or (not alwaysAnimate and distance <= math.clamp(tonumber(State.gtaCinematicDistance) or 200, 1, 200)) or GTAActive then
         arrive()
         return
     end
@@ -7551,22 +7555,25 @@ Sections.Settings = function()
                 H.Save()
             end)
         end
+        -- Distance threshold shares the existing slider UI and persistence.
+        H.AddSlider(options, "Cinematic Distance (studs)",
+            "gtaCinematicDistance", 200, 200, nil, 132, 1)
         local expanded = false
         H.Bind(arrow.MouseButton1Click, function()
             expanded = not expanded
             if expanded then options.Visible = true end
             H.Tween(arrow, {Rotation = expanded and 90 or 0}, 0.22)
             H.Tween(gtaCard, {Size = UDim2.new(1, 0, 0,
-                expanded and 204 or 60)}, 0.22)
+                expanded and 285 or 60)}, 0.22)
             H.Tween(options, {Size = UDim2.new(1, -26, 0,
-                expanded and 124 or 0)}, 0.22)
+                expanded and 211 or 0)}, 0.22)
             if not expanded then
                 task.delay(0.23, function()
                     if not expanded and options.Parent then options.Visible = false end
                 end)
             end
         end)
-        H.AddEntry(gtaCard, "GTA VI Cinematic TP Spy Mosquito", "All",
+        H.AddEntry(gtaCard, "GTA VI Cinematic TP Spy Mosquito Distance Slider", "All",
             false, "GTA VI Cinematic")
     end
 
@@ -9375,7 +9382,7 @@ _G.KHASTIFY_HUB_CLEANUP = function()
 end
 
 print("====================================")
-print("KHASTIFY'S UNIVERSAL HUB V176")
+print("KHASTIFY'S UNIVERSAL HUB V178")
 print("FRIENDS FILTER / INVISIBLE VISUAL UPDATE")
 print("FAVORITES SYSTEM ADDED")
 print("CHARMS ESP ADDED")
