@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V180
+    KHASTIFY'S UNIVERSAL HUB V182
 
     NEW:
     - Favorites category
@@ -214,6 +214,8 @@ end
 function H.ThemeRecolor(root, oldAccent, oldSelected)
     if not root then return end
     local function recolor(object)
+        -- Saved swatches are fixed HEX previews, never theme-colored UI accents.
+        if object:GetAttribute("KHASTIFY_FixedColor") then return end
         for _, property in ipairs({"BackgroundColor3","TextColor3","ImageColor3",
             "BorderColor3","ScrollBarImageColor3","Color","OutlineColor","FillColor"}) do
             pcall(function()
@@ -2906,7 +2908,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v180", 11, C.muted
+    Sidebar, "universal hub v182", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -7851,16 +7853,41 @@ function H.SettingsPersonalization()
         Text="Reset Purple",TextColor3=C.purple,BackgroundColor3=C.hover,
         Font=Enum.Font.GothamBold,TextSize=12,BorderSizePixel=0},card)
     H.Corner(reset,7);H.Stroke(reset,C.purple)
-    local note=H.Label(card,"Tap a swatch below to use it; right-click to remove.",10,C.muted)
+    local note=H.Label(card,"Select a swatch, then use Remove Selected to delete.",10,C.muted)
     note.Position=UDim2.fromOffset(14,260)
     note.Size=UDim2.new(1,-28,0,30)
     H.SectionTitle("Saved Colors")
-    local savedCard=H.MakeCard(110)
+    local savedCard=H.MakeCard(166)
     local savedGrid=H.Create("Frame",{Position=UDim2.fromOffset(14,12),
         Size=UDim2.new(1,-28,0,86),BackgroundTransparency=1},savedCard)
-    H.Create("UIGridLayout",{CellSize=UDim2.fromOffset(38,32),
+    local savedLayout=H.Create("UIGridLayout",{CellSize=UDim2.fromOffset(38,32),
         CellPadding=UDim2.fromOffset(7,7),
         FillDirectionMaxCells=9,SortOrder=Enum.SortOrder.LayoutOrder},savedGrid)
+    local remove=H.Create("TextButton",{
+        Position=UDim2.fromOffset(14,111),Size=UDim2.fromOffset(146,32),
+        Text="Remove Selected",TextColor3=C.muted,
+        BackgroundColor3=C.hover,Font=Enum.Font.GothamBold,
+        TextSize=12,BorderSizePixel=0},savedCard)
+    H.Corner(remove,7)
+    local removeHint=H.Label(savedCard,"Select a saved color first",10,C.muted)
+    removeHint.Position=UDim2.fromOffset(170,117)
+    removeHint.Size=UDim2.new(1,-184,0,18)
+    local selectedSaved=nil
+    local confirmRemove=false
+    -- Resize the saved-color panel to the grid's actual row count.
+    -- This also handles narrow windows where fewer swatches fit per row.
+    local function resizeSavedPanel()
+        if not savedCard.Parent then return end
+        local contentHeight = savedLayout.AbsoluteContentSize.Y
+        local gridHeight = math.max(32, contentHeight)
+        savedGrid.Size = UDim2.new(1,-28,0,gridHeight)
+        local controlsY = 12 + gridHeight + 14
+        remove.Position = UDim2.fromOffset(14,controlsY)
+        removeHint.Position = UDim2.fromOffset(170,controlsY+6)
+        savedCard.Size = UDim2.new(1,0,0,controlsY+32+14)
+    end
+    H.Bind(savedLayout:GetPropertyChangedSignal("AbsoluteContentSize"),resizeSavedPanel)
+    H.Bind(savedGrid:GetPropertyChangedSignal("AbsoluteSize"),resizeSavedPanel)
     local function refreshSaved()
         for _,child in ipairs(savedGrid:GetChildren()) do
             if child:IsA("GuiButton") then child:Destroy() end
@@ -7871,16 +7898,46 @@ function H.SettingsPersonalization()
                 local swatch=H.Create("TextButton",{
                     LayoutOrder=index,Text="",BackgroundColor3=color,
                     BorderSizePixel=0,AutoButtonColor=false},savedGrid)
+                -- Fixed-color attribute prevents theme recoloring the swatch.
+                swatch:SetAttribute("KHASTIFY_FixedColor",true)
                 H.Corner(swatch,7)
-                H.Bind(swatch.MouseButton1Click,function() setColor(color) end)
-                H.Bind(swatch.MouseButton2Click,function()
-                    table.remove(H.Theme.saved,index)
-                    H.Save()
+                if selectedSaved==value then
+                    local outline=H.Stroke(swatch,C.text,2)
+                end
+                H.Bind(swatch.MouseButton1Click,function()
+                    selectedSaved=value
+                    confirmRemove=false
+                    remove.Text="Remove Selected"
+                    remove.TextColor3=C.purple
+                    removeHint.Text=value
+                    setColor(color)
                     refreshSaved()
                 end)
             end
         end
+        -- Defer until UIGridLayout has calculated the new rows.
+        task.defer(resizeSavedPanel)
     end
+    H.Bind(remove.MouseButton1Click,function()
+        if not selectedSaved then return end
+        if not confirmRemove then
+            confirmRemove=true
+            remove.Text="Confirm Remove"
+            removeHint.Text="Click again to delete"
+            return
+        end
+        local index=table.find(H.Theme.saved,selectedSaved)
+        if index then
+            table.remove(H.Theme.saved,index)
+            H.Save()
+        end
+        selectedSaved=nil
+        confirmRemove=false
+        remove.Text="Remove Selected"
+        remove.TextColor3=C.muted
+        removeHint.Text="Color removed"
+        refreshSaved()
+    end)
     H.Bind(save.MouseButton1Click,function()
         local value=H.ThemeHex(C.purple)
         if not table.find(H.Theme.saved,value) and #H.Theme.saved<18 then
@@ -9641,7 +9698,7 @@ _G.KHASTIFY_HUB_CLEANUP = function()
 end
 
 print("====================================")
-print("KHASTIFY'S UNIVERSAL HUB V180")
+print("KHASTIFY'S UNIVERSAL HUB V182")
 print("FRIENDS FILTER / INVISIBLE VISUAL UPDATE")
 print("FAVORITES SYSTEM ADDED")
 print("CHARMS ESP ADDED")
