@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V179
+    KHASTIFY'S UNIVERSAL HUB V180
 
     NEW:
     - Favorites category
@@ -2906,7 +2906,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v179", 11, C.muted
+    Sidebar, "universal hub v180", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -3392,9 +3392,16 @@ function H.AddCategory(name, width)
     CategoryButtons[name] = button
 
     H.Bind(button.MouseButton1Click, function()
-        CurrentCategory = name
-        H.UpdateCategories()
-        H.Filter()
+        if Active == "Settings" and CurrentCategory ~= name then
+            CurrentCategory = name
+            H.ClearList()
+            Sections.Settings()
+            H.Filter()
+        else
+            CurrentCategory = name
+            H.UpdateCategories()
+            H.Filter()
+        end
         List.CanvasPosition = Vector2.zero
     end)
 
@@ -7509,7 +7516,6 @@ end
 --==================================================
 
 H.SettingsGeneral = function()
-    H.AddCategory("All")
     H.SectionTitle("General")
 
     local autoCard = H.MakeCard(74)
@@ -7735,94 +7741,139 @@ end
 
 -- V179: Personalization is scoped so it does not add top-level locals.
 function H.SettingsPersonalization()
-    H.SectionTitle("UI Accent Color")
-    local palette = H.MakeCard(247)
-    local heading = H.Label(palette,"Choose your accent color",14,C.text,true)
-    heading.Position=UDim2.fromOffset(14,8)
-    heading.Size=UDim2.new(1,-28,0,24)
-    local hint = H.Label(palette,"Tap a color or enter a custom HEX code",11,C.muted)
-    hint.Position=UDim2.fromOffset(14,34)
-    hint.Size=UDim2.new(1,-28,0,19)
-    local grid = H.Create("Frame",{
-        Position=UDim2.fromOffset(14,60),Size=UDim2.new(1,-28,0,92),
-        BackgroundTransparency=1},palette)
-    local gridLayout = H.Create("UIGridLayout",{
-        CellSize=UDim2.fromOffset(34,34),CellPadding=UDim2.fromOffset(8,8),
-        FillDirectionMaxCells=9,SortOrder=Enum.SortOrder.LayoutOrder},grid)
-    local colors = {"#9D5BFF","#FF4BAA","#FF5B5B","#FF9B45","#FFD34D",
-        "#8CE05D","#42D5A3","#40C8F4","#4C7BFF",
-        "#B65CFF","#D7A7FF","#FF8080","#E8A667","#E8E8E8",
-        "#9BA7B8","#37B9A4","#2349C4","#7A6A9D"}
-    local function selectColor(hex)
-        local color = H.ThemeParse(hex)
-        if color then H.SetTheme(color) end
+    H.SectionTitle("Accent Color")
+    local card=H.MakeCard(302)
+    local title=H.Label(card,"UI COLOR GRADIENT",11,C.muted,true)
+    title.Position=UDim2.fromOffset(14,10)
+    title.Size=UDim2.new(1,-80,0,18)
+    local preview=H.Create("Frame",{Position=UDim2.new(1,-44,0,10),
+        Size=UDim2.fromOffset(28,18),BackgroundColor3=C.purple,BorderSizePixel=0},card)
+    H.Corner(preview,4)
+    local grid=H.Create("Frame",{Position=UDim2.fromOffset(14,36),
+        Size=UDim2.new(1,-28,0,105),BackgroundTransparency=1},card)
+    H.Create("UIGridLayout",{CellSize=UDim2.new(1/24,-1,0,11),
+        CellPadding=UDim2.fromOffset(1,1),SortOrder=Enum.SortOrder.LayoutOrder},grid)
+    local cells={}
+    local _,_,brightness=C.purple:ToHSV()
+    local hex=H.Create("TextBox",{
+        Position=UDim2.fromOffset(78,179),Size=UDim2.new(1,-92,0,27),
+        BackgroundColor3=C.bg,BorderSizePixel=0,Text=H.ThemeHex(C.purple),
+        PlaceholderText="#9D5BFF",PlaceholderColor3=C.faint,
+        TextColor3=C.text,Font=Enum.Font.GothamMedium,TextSize=12,
+        ClearTextOnFocus=false,TextXAlignment=Enum.TextXAlignment.Center},card)
+    H.Corner(hex,6);H.Stroke(hex,C.border,1)
+    local hexLabel=H.Label(card,"HEX",10,C.muted,true)
+    hexLabel.Position=UDim2.fromOffset(14,183)
+    hexLabel.Size=UDim2.fromOffset(58,18)
+    local brightLabel=H.Label(card,"BRIGHTNESS",10,C.muted,true)
+    brightLabel.Position=UDim2.fromOffset(14,149)
+    brightLabel.Size=UDim2.fromOffset(86,17)
+    local track=H.Create("Frame",{
+        Position=UDim2.new(0,106,0,155),Size=UDim2.new(1,-120,0,7),
+        BackgroundColor3=Color3.new(1,1,1),BorderSizePixel=0},card)
+    H.Corner(track,4)
+    H.Create("UIGradient",{Color=ColorSequence.new(
+        Color3.new(0,0,0),Color3.new(1,1,1))},track)
+    local marker=H.Create("Frame",{
+        AnchorPoint=Vector2.new(0.5,0.5),
+        Position=UDim2.fromScale(brightness,0.5),
+        Size=UDim2.fromOffset(5,14),
+        BackgroundColor3=C.text,BorderSizePixel=0},track)
+    H.Corner(marker,2)
+    local function refreshGrid()
+        for _,cell in ipairs(cells) do
+            cell.button.BackgroundColor3=Color3.fromHSV(cell.h,cell.s,brightness)
+        end
     end
-    for i,hex in ipairs(colors) do
-        local color=H.ThemeParse(hex)
-        local button=H.Create("TextButton",{
-            LayoutOrder=i,Text="",BackgroundColor3=color,
-            BorderSizePixel=0,AutoButtonColor=false},grid)
-        H.Corner(button,7)
-        H.Bind(button.MouseButton1Click,function() selectColor(hex) end)
-    end
-    local field=H.Create("TextBox",{
-        Position=UDim2.fromOffset(14,166),Size=UDim2.new(1,-138,0,32),
-        Text=H.ThemeHex(C.purple),PlaceholderText="#9D5BFF",
-        BackgroundColor3=C.hover,TextColor3=C.text,
-        Font=Enum.Font.Gotham,TextSize=13,ClearTextOnFocus=false,
-        BorderSizePixel=0},palette)
-    H.Corner(field,7)
-    local apply=H.Create("TextButton",{
-        Position=UDim2.new(1,-116,0,166),Size=UDim2.fromOffset(102,32),
-        Text="Apply HEX",BackgroundColor3=C.hover,TextColor3=C.purple,
-        Font=Enum.Font.GothamBold,TextSize=12,BorderSizePixel=0},palette)
-    H.Corner(apply,7);H.Stroke(apply,C.purple)
-    local feedback=H.Label(palette,"",11,C.muted)
-    feedback.Position=UDim2.fromOffset(14,205)
-    feedback.Size=UDim2.new(1,-28,0,25)
-    H.Bind(apply.MouseButton1Click,function()
-        local color=H.ThemeParse(field.Text)
-        if not color then feedback.Text="Enter a 6-digit HEX code (e.g. #9D5BFF)";return end
+    local function setColor(color)
         H.SetTheme(color)
-        field.Text=H.ThemeHex(color)
-        feedback.Text="Accent color updated"
+        preview.BackgroundColor3=color
+        hex.Text=H.ThemeHex(color)
+        local _,_,v=color:ToHSV()
+        brightness=v
+        marker.Position=UDim2.fromScale(v,0.5)
+        refreshGrid()
+    end
+    for row=0,8 do
+        for col=0,23 do
+            local h=col/23
+            local sat=1-row/8
+            local button=H.Create("TextButton",{
+                LayoutOrder=row*24+col+1,
+                BackgroundColor3=Color3.fromHSV(h,sat,brightness),
+                BorderSizePixel=0,Text="",AutoButtonColor=false},grid)
+            table.insert(cells,{button=button,h=h,s=sat})
+            H.Bind(button.MouseButton1Click,function()
+                setColor(Color3.fromHSV(h,sat,brightness))
+            end)
+        end
+    end
+    H.Bind(hex.FocusLost,function()
+        local raw=hex.Text:gsub("%s+",""):gsub("^#","")
+        if raw:match("^%x%x%x$") then
+            raw=raw:sub(1,1):rep(2)..raw:sub(2,2):rep(2)..raw:sub(3,3):rep(2)
+        end
+        local color=H.ThemeParse(raw)
+        if color then setColor(color) else hex.Text=H.ThemeHex(C.purple) end
     end)
-    H.SectionTitle("Saved Colors")
-    local savedCard=H.MakeCard(150)
+    local hit=H.Create("TextButton",{Size=UDim2.fromScale(1,1),
+        BackgroundTransparency=1,Text="",AutoButtonColor=false},track)
+    local dragging=false
+    local function applyBrightness(x)
+        local value=math.clamp((x-track.AbsolutePosition.X)/
+            math.max(track.AbsoluteSize.X,1),0,1)
+        local h,s=C.purple:ToHSV()
+        setColor(Color3.fromHSV(h,s,value))
+    end
+    H.Bind(hit.InputBegan,function(input)
+        if input.UserInputType==Enum.UserInputType.MouseButton1 or
+            input.UserInputType==Enum.UserInputType.Touch then
+            dragging=true;applyBrightness(input.Position.X)
+        end
+    end)
+    H.Bind(UIS.InputChanged,function(input)
+        if dragging and (input.UserInputType==Enum.UserInputType.MouseMovement or
+            input.UserInputType==Enum.UserInputType.Touch) then
+            applyBrightness(input.Position.X)
+        end
+    end)
+    H.Bind(UIS.InputEnded,function(input)
+        if input.UserInputType==Enum.UserInputType.MouseButton1 or
+            input.UserInputType==Enum.UserInputType.Touch then dragging=false end
+    end)
     local save=H.Create("TextButton",{
-        Position=UDim2.fromOffset(14,12),Size=UDim2.fromOffset(126,31),
-        Text="Save Current",TextColor3=C.purple,BackgroundColor3=C.hover,
-        Font=Enum.Font.GothamBold,TextSize=12,BorderSizePixel=0},savedCard)
-    H.Corner(save,8);H.Stroke(save,C.purple)
+        Position=UDim2.fromOffset(14,218),Size=UDim2.fromOffset(135,31),
+        Text="Save Color",TextColor3=C.purple,BackgroundColor3=C.hover,
+        Font=Enum.Font.GothamBold,TextSize=12,BorderSizePixel=0},card)
+    H.Corner(save,7);H.Stroke(save,C.purple)
     local reset=H.Create("TextButton",{
-        Position=UDim2.new(1,-126,0,12),Size=UDim2.fromOffset(112,31),
+        Position=UDim2.new(1,-129,0,218),Size=UDim2.fromOffset(115,31),
         Text="Reset Purple",TextColor3=C.purple,BackgroundColor3=C.hover,
-        Font=Enum.Font.GothamBold,TextSize=12,BorderSizePixel=0},savedCard)
-    H.Corner(reset,8);H.Stroke(reset,C.purple)
-    local savedGrid=H.Create("Frame",{
-        Position=UDim2.fromOffset(14,54),Size=UDim2.new(1,-28,0,85),
-        BackgroundTransparency=1},savedCard)
-    H.Create("UIGridLayout",{
-        CellSize=UDim2.fromOffset(38,32),CellPadding=UDim2.fromOffset(7,7),
+        Font=Enum.Font.GothamBold,TextSize=12,BorderSizePixel=0},card)
+    H.Corner(reset,7);H.Stroke(reset,C.purple)
+    local note=H.Label(card,"Tap a swatch below to use it; right-click to remove.",10,C.muted)
+    note.Position=UDim2.fromOffset(14,260)
+    note.Size=UDim2.new(1,-28,0,30)
+    H.SectionTitle("Saved Colors")
+    local savedCard=H.MakeCard(110)
+    local savedGrid=H.Create("Frame",{Position=UDim2.fromOffset(14,12),
+        Size=UDim2.new(1,-28,0,86),BackgroundTransparency=1},savedCard)
+    H.Create("UIGridLayout",{CellSize=UDim2.fromOffset(38,32),
+        CellPadding=UDim2.fromOffset(7,7),
         FillDirectionMaxCells=9,SortOrder=Enum.SortOrder.LayoutOrder},savedGrid)
     local function refreshSaved()
         for _,child in ipairs(savedGrid:GetChildren()) do
             if child:IsA("GuiButton") then child:Destroy() end
         end
-        for index,hex in ipairs(H.Theme.saved) do
-            local color=H.ThemeParse(hex)
+        for index,value in ipairs(H.Theme.saved) do
+            local color=H.ThemeParse(value)
             if color then
-                local button=H.Create("TextButton",{
+                local swatch=H.Create("TextButton",{
                     LayoutOrder=index,Text="",BackgroundColor3=color,
                     BorderSizePixel=0,AutoButtonColor=false},savedGrid)
-                H.Corner(button,7)
-                H.Bind(button.MouseButton1Click,function()
-                    H.SetTheme(color)
-                    field.Text=hex
-                    feedback.Text="Selected saved color "..hex
-                end)
-                -- Right click a saved swatch to remove it.
-                H.Bind(button.MouseButton2Click,function()
+                H.Corner(swatch,7)
+                H.Bind(swatch.MouseButton1Click,function() setColor(color) end)
+                H.Bind(swatch.MouseButton2Click,function()
                     table.remove(H.Theme.saved,index)
                     H.Save()
                     refreshSaved()
@@ -7831,62 +7882,28 @@ function H.SettingsPersonalization()
         end
     end
     H.Bind(save.MouseButton1Click,function()
-        local color=H.ThemeParse(field.Text)
-        if not color then color=C.purple end
-        local hex=H.ThemeHex(color)
-        if table.find(H.Theme.saved,hex) then
-            feedback.Text="Color already saved"
-            return
+        local value=H.ThemeHex(C.purple)
+        if not table.find(H.Theme.saved,value) and #H.Theme.saved<18 then
+            table.insert(H.Theme.saved,value)
+            H.Save();refreshSaved()
         end
-        if #H.Theme.saved>=18 then
-            feedback.Text="Maximum 18 saved colors"
-            return
-        end
-        table.insert(H.Theme.saved,hex)
-        H.Save()
-        feedback.Text="Saved "..hex.." (right-click swatch to remove)"
-        refreshSaved()
     end)
-    H.Bind(reset.MouseButton1Click,function()
-        H.SetTheme(H.Theme.default)
-        field.Text=H.ThemeHex(H.Theme.default)
-        feedback.Text="Default purple restored"
-    end)
+    H.Bind(reset.MouseButton1Click,function() setColor(H.Theme.default) end)
     refreshSaved()
     H.Theme.onChange=function(color)
-        if field.Parent then field.Text=H.ThemeHex(color) end
+        if hex.Parent then
+            hex.Text=H.ThemeHex(color)
+            preview.BackgroundColor3=color
+        end
     end
-    H.AddEntry(palette,"accent color grid custom hex personalization","All")
-    H.AddEntry(savedCard,"saved colors reset default purple","All")
+    H.AddEntry(card,"accent color gradient brightness hex personalization","Personalization")
+    H.AddEntry(savedCard,"saved color swatches personalization","Personalization")
 end
 
 Sections.Settings = function()
-    local tabs=H.MakeCard(44)
-    local function tab(label,offset,selected)
-        local button=H.Create("TextButton",{
-            Position=UDim2.new(offset,offset==0 and 6 or 0,0,5),
-            Size=UDim2.new(0.5,-9,0,34),
-            BackgroundColor3=selected and C.selected or C.hover,
-            Text=label,TextColor3=selected and C.purple or C.muted,
-            Font=Enum.Font.GothamBold,TextSize=12,BorderSizePixel=0
-        },tabs)
-        H.Corner(button,8)
-        if selected then H.Stroke(button,C.purple) end
-        return button
-    end
-    local current=H.SettingsTab or "General"
-    local general=tab("General",0,current=="General")
-    local personalization=tab("Personalization",0.5,current=="Personalization")
-    local function switch(name)
-        H.SettingsTab=name
-        H.ClearList()
-        Sections.Settings()
-        H.Filter()
-    end
-    H.Bind(general.MouseButton1Click,function() switch("General") end)
-    H.Bind(personalization.MouseButton1Click,function() switch("Personalization") end)
-    H.AddEntry(tabs,"General Personalization","All")
-    if current=="Personalization" then
+    H.AddCategory("All")
+    H.AddCategory("Personalization",114)
+    if CurrentCategory=="Personalization" then
         H.SettingsPersonalization()
     else
         H.SettingsGeneral()
@@ -9624,7 +9641,7 @@ _G.KHASTIFY_HUB_CLEANUP = function()
 end
 
 print("====================================")
-print("KHASTIFY'S UNIVERSAL HUB V179")
+print("KHASTIFY'S UNIVERSAL HUB V180")
 print("FRIENDS FILTER / INVISIBLE VISUAL UPDATE")
 print("FAVORITES SYSTEM ADDED")
 print("CHARMS ESP ADDED")
