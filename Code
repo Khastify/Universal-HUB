@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V178
+    KHASTIFY'S UNIVERSAL HUB V179
 
     NEW:
     - Favorites category
@@ -187,6 +187,62 @@ local C = {
     purple = Color3.fromRGB(157, 91, 255),
     green = Color3.fromRGB(103, 215, 153)
 }
+
+-- V179 GLOBAL PERSONALIZATION: retain original electric-purple semantics.
+local DefaultAccent = Color3.fromRGB(157, 91, 255)
+local ThemeAccent = DefaultAccent
+local SavedThemeColors = {}
+local ThemeTracked = setmetatable({}, {__mode = "k"})
+local ThemeProperties = {
+    Frame = {"BackgroundColor3"}, TextButton = {"BackgroundColor3", "TextColor3"},
+    ImageButton = {"BackgroundColor3", "ImageColor3"}, TextLabel = {"TextColor3"},
+    TextBox = {"TextColor3"}, ScrollingFrame = {"ScrollBarImageColor3", "BackgroundColor3"},
+    UIStroke = {"Color"}, ImageLabel = {"ImageColor3"}, Highlight = {"OutlineColor3", "FillColor3"}
+}
+local function ThemeHex(color)
+    return string.format("#%02X%02X%02X", math.floor(color.R*255+.5),
+        math.floor(color.G*255+.5), math.floor(color.B*255+.5))
+end
+local function ThemeFromHex(value)
+    local hex = tostring(value or ""):gsub("#", ""):gsub("%s", "")
+    if not hex:match("^%x%x%x%x%x%x$") then return nil end
+    return Color3.fromRGB(tonumber(hex:sub(1,2),16), tonumber(hex:sub(3,4),16), tonumber(hex:sub(5,6),16))
+end
+local function ThemeSync(root)
+    if not root then return end
+    local function update(obj)
+        if obj:GetAttribute("KHASTIFY_ThemePicker") then return end
+        local properties = ThemeProperties[obj.ClassName]
+        if not properties then return end
+        local tracked = ThemeTracked[obj]
+        if not tracked then tracked = {}; ThemeTracked[obj] = tracked end
+        for _, prop in ipairs(properties) do
+            local ok, value = pcall(function() return obj[prop] end)
+            if ok and typeof(value) == "Color3" then
+                if value == DefaultAccent or value == ThemeAccent or tracked[prop] then
+                    tracked[prop] = true
+                    if value ~= ThemeAccent then pcall(function() obj[prop] = ThemeAccent end) end
+                end
+            end
+        end
+    end
+    update(root)
+    for _, obj in ipairs(root:GetDescendants()) do update(obj) end
+end
+local function ThemeApply(color)
+    if typeof(color) ~= "Color3" then return end
+    local previous = ThemeAccent
+    ThemeAccent = color
+    C.purple = color
+    -- Existing objects retain their original accent assignment; recolor them
+    -- before newly-created popups receive the updated C.purple value.
+    for obj, props in pairs(ThemeTracked) do
+        if obj and obj.Parent and not obj:GetAttribute("KHASTIFY_ThemePicker") then
+            for prop in pairs(props) do pcall(function() obj[prop] = color end) end
+        end
+    end
+    if H.ThemeRefresh then H.ThemeRefresh() end
+end
 
 --==================================================
 -- ICON ENGINE - ORIGINAL ICONS
@@ -431,6 +487,7 @@ local function ColorFromSave(rgb)
 end
 local Keybinds = {Dash = "Q"}
 local Favorites = {}
+local ThemeSavedActive = "#9D5BFF"
 
 local SaveFile = "KHASTIFY_Universal_Hub_Settings.json"
 
@@ -475,6 +532,22 @@ do
             Keybinds = saved.keybinds
         end
 
+        if type(saved.themeColors) == "table" then
+            for _, hex in ipairs(saved.themeColors) do
+                local parsed = ThemeFromHex(hex)
+                if parsed and #SavedThemeColors < 30 then
+                    table.insert(SavedThemeColors, ThemeHex(parsed))
+                end
+            end
+        end
+        if type(saved.themeAccent) == "string" then
+            local parsed = ThemeFromHex(saved.themeAccent)
+            if parsed then
+                ThemeSavedActive = ThemeHex(parsed)
+                ThemeAccent = parsed
+                C.purple = parsed
+            end
+        end
         if type(saved.favorites) == "table" then
             for name, selected in pairs(saved.favorites) do
                 if type(name) == "string"
@@ -498,6 +571,8 @@ function H.Save()
         state = storedState,
         keybinds = Keybinds,
         favorites = Favorites,
+        themeAccent = ThemeHex(ThemeAccent),
+        themeColors = SavedThemeColors,
     })
 end
 
@@ -3244,6 +3319,8 @@ function H.Filter()
                 if CurrentCategory ~= "All" then
                     categoryMatches = entry.category == CurrentCategory
                 end
+            elseif Active == "Settings" then
+                categoryMatches = CurrentCategory == entry.category
             elseif Active == "Commands" then
                 if CurrentCategory == "Favorites" then
                     categoryMatches =
@@ -7430,6 +7507,7 @@ end
 
 Sections.Settings = function()
     H.AddCategory("All")
+    H.AddCategory("Personalization", 112)
     H.SectionTitle("General")
 
     local autoCard = H.MakeCard(74)
@@ -7650,6 +7728,114 @@ Sections.Settings = function()
     description.Size = UDim2.new(1, -28, 0, 17)
 
     H.AddEntry(card, "v59 icon system", "All")
+
+    -- V179 Personalization: spectrum grid, precise HEX, saved swatches and reset.
+    local title = H.SectionTitle("Theme Color")
+    title.Name = "PersonalizationTitle"
+    local entry = Entries[#Entries]; if entry then entry.category = "Personalization" end
+    local picker = H.MakeCard(370)
+    picker.Name = "PersonalizationPicker"
+    H.AddEntry(picker, "personalization theme color grid hex saved reset", "Personalization")
+    local selected = ThemeAccent
+    local status = H.Label(picker, "Current: " .. ThemeHex(selected), 13, C.text, true)
+    status.Position = UDim2.fromOffset(15, 12)
+    status.Size = UDim2.new(1, -30, 0, 23)
+    local hexInput = H.Create("TextBox", {
+        Position = UDim2.fromOffset(15, 43), Size = UDim2.new(1, -130, 0, 33),
+        BackgroundColor3 = C.hover, Text = ThemeHex(selected),
+        PlaceholderText = "#9D5BFF", TextColor3 = C.text, TextSize = 13,
+        Font = Enum.Font.GothamMedium, ClearTextOnFocus = false
+    }, picker)
+    H.Corner(hexInput, 7)
+    local saveButton = H.Create("TextButton", {
+        Position = UDim2.new(1, -105, 0, 43), Size = UDim2.fromOffset(90, 33),
+        BackgroundColor3 = C.hover, Text = "Save Color", TextColor3 = C.text,
+        Font = Enum.Font.GothamBold, TextSize = 12
+    }, picker)
+    H.Corner(saveButton, 7)
+    local grid = H.Create("Frame", {
+        Position = UDim2.fromOffset(15, 90), Size = UDim2.new(1, -30, 0, 126),
+        BackgroundTransparency = 1
+    }, picker)
+    local gridLayout = H.Create("UIGridLayout", {
+        CellSize = UDim2.new(1/12, -3, 0, 27),
+        CellPadding = UDim2.fromOffset(3, 5), SortOrder = Enum.SortOrder.LayoutOrder
+    }, grid)
+    local swatches = H.Create("Frame", {
+        Position = UDim2.fromOffset(15, 247), Size = UDim2.new(1, -30, 0, 70),
+        BackgroundTransparency = 1
+    }, picker)
+    local swatchLayout = H.Create("UIGridLayout", {
+        CellSize = UDim2.fromOffset(31, 27), CellPadding = UDim2.fromOffset(6, 5),
+        SortOrder = Enum.SortOrder.LayoutOrder
+    }, swatches)
+    local function setColor(color)
+        selected = color
+        hexInput.Text = ThemeHex(color)
+        status.Text = "Current: " .. ThemeHex(color)
+        ThemeApply(color)
+        H.Save()
+    end
+    H.Bind(hexInput.FocusLost, function()
+        local color = ThemeFromHex(hexInput.Text)
+        if color then setColor(color) else hexInput.Text = ThemeHex(selected) end
+    end)
+    for row = 0, 3 do
+        for col = 0, 11 do
+            local hue = col / 12
+            local sat = 0.30 + row * 0.23
+            local color = Color3.fromHSV(hue, math.min(sat, 1), 1)
+            local button = H.Create("TextButton", {
+                LayoutOrder = row * 12 + col, BackgroundColor3 = color,
+                Text = "", AutoButtonColor = false
+            }, grid)
+            button:SetAttribute("KHASTIFY_ThemePicker", true)
+            H.Corner(button, 5)
+            H.Bind(button.MouseButton1Click, function() setColor(color) end)
+        end
+    end
+    local savedTitle = H.Label(picker, "SAVED COLORS  (right-click to remove)", 11, C.muted, true)
+    savedTitle.Position = UDim2.fromOffset(15, 221)
+    savedTitle.Size = UDim2.new(1, -30, 0, 22)
+    local function rebuildSwatches()
+        for _, child in ipairs(swatches:GetChildren()) do
+            if child ~= swatchLayout then child:Destroy() end
+        end
+        for index, hex in ipairs(SavedThemeColors) do
+            local color = ThemeFromHex(hex)
+            if color then
+                local button = H.Create("TextButton", {
+                    LayoutOrder = index, BackgroundColor3 = color, Text = "",
+                    AutoButtonColor = false
+                }, swatches)
+                button:SetAttribute("KHASTIFY_ThemePicker", true)
+                H.Corner(button, 6)
+                H.Bind(button.MouseButton1Click, function() setColor(color) end)
+                H.Bind(button.MouseButton2Click, function()
+                    table.remove(SavedThemeColors, index)
+                    H.Save()
+                    rebuildSwatches()
+                end)
+            end
+        end
+    end
+    H.Bind(saveButton.MouseButton1Click, function()
+        local hex = ThemeHex(selected)
+        if not table.find(SavedThemeColors, hex) and #SavedThemeColors < 30 then
+            table.insert(SavedThemeColors, hex)
+            H.Save()
+            rebuildSwatches()
+        end
+    end)
+    local reset = H.Create("TextButton", {
+        Position = UDim2.fromOffset(15, 327), Size = UDim2.new(1, -30, 0, 30),
+        BackgroundColor3 = C.hover, Text = "Reset to Default  (#9D5BFF)",
+        TextColor3 = C.text, Font = Enum.Font.GothamBold, TextSize = 12
+    }, picker)
+    H.Corner(reset, 7)
+    H.Bind(reset.MouseButton1Click, function() setColor(DefaultAccent) end)
+    rebuildSwatches()
+    H.Filter()
 end
 
 --==================================================
@@ -9382,7 +9568,22 @@ _G.KHASTIFY_HUB_CLEANUP = function()
 end
 
 print("====================================")
-print("KHASTIFY'S UNIVERSAL HUB V178")
+-- Refresh theme on newly-created popups and on dynamic accent updates.
+H.ThemeRefresh = function()
+    ThemeSync(GUI)
+    if ProfileHighlight and ProfileHighlight.Parent then
+        ProfileHighlight.OutlineColor = ThemeAccent
+    end
+    if Topo then Topo.LineColor = ThemeAccent end
+end
+H.ThemeRefresh()
+task.spawn(function()
+    while Alive do
+        task.wait(0.4)
+        if Alive then H.ThemeRefresh() end
+    end
+end)
+print("KHASTIFY'S UNIVERSAL HUB V179")
 print("FRIENDS FILTER / INVISIBLE VISUAL UPDATE")
 print("FAVORITES SYSTEM ADDED")
 print("CHARMS ESP ADDED")
