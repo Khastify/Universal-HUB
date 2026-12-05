@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V182
+    KHASTIFY'S UNIVERSAL HUB V183
 
     NEW:
     - Favorites category
@@ -239,6 +239,11 @@ function H.SetTheme(color, noSave)
     C.purple = color
     C.selected = H.ThemeShade(color)
     H.Theme.selected = color
+    -- Native overhead bubble-chat text must follow the accent immediately.
+    -- This is separate from UI TextLabels and TextBoxes.
+    if H.BubbleConfig then
+        pcall(function() H.BubbleConfig.TextColor3 = color end)
+    end
     if H.ThemeTopo then H.ThemeTopo.LineColor = color end
     if H.ThemeGUI then H.ThemeRecolor(H.ThemeGUI, oldAccent, oldSelected) end
     if H.LarpInspectorGui then H.ThemeRecolor(H.LarpInspectorGui, oldAccent, oldSelected) end
@@ -2908,7 +2913,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v182", 11, C.muted
+    Sidebar, "universal hub v183", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -9698,7 +9703,7 @@ _G.KHASTIFY_HUB_CLEANUP = function()
 end
 
 print("====================================")
-print("KHASTIFY'S UNIVERSAL HUB V182")
+print("KHASTIFY'S UNIVERSAL HUB V183")
 print("FRIENDS FILTER / INVISIBLE VISUAL UPDATE")
 print("FAVORITES SYSTEM ADDED")
 print("CHARMS ESP ADDED")
