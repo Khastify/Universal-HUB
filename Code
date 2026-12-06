@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V190
+    KHASTIFY'S UNIVERSAL HUB V191
 
     NEW:
     - Favorites category
@@ -2913,7 +2913,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v189", 11, C.muted
+    Sidebar, "universal hub v191", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -7106,7 +7106,7 @@ do
                     name = tostring(item.name or ("Animation " .. id)),
                     creator = tostring(item.creator or "Unknown"),
                     assetTypeId = tonumber(item.assetTypeId),
-                    playbackSpeed = math.clamp(tonumber(item.playbackSpeed) or 1, 0.1, 3)
+                    playbackSpeed = math.clamp(tonumber(item.playbackSpeed) or 1, 0.5, 2)
                 }
             end
         end
@@ -7210,13 +7210,13 @@ local function EmotePlay(item)
         end
         EmoteTrack = track
         EmotePlayingId = item.id
-        pcall(function() track:AdjustSpeed(math.clamp(tonumber(item.playbackSpeed) or 1, 0.1, 3)) end)
+        pcall(function() track:AdjustSpeed(math.clamp(tonumber(item.playbackSpeed) or 1, 0.5, 2)) end)
         -- The humanoid emote controller can reset AnimationTrack.Speed after PlayEmote.
         -- Keep the selected speed applied to this exact track while it is active.
         task.spawn(function()
             while Alive and EmoteTrack == track and EmotePlayingId == item.id
                 and track.IsPlaying and LP.Character == character do
-                local wanted = math.clamp(tonumber(item.playbackSpeed) or 1, 0.1, 3)
+                local wanted = math.clamp(tonumber(item.playbackSpeed) or 1, 0.5, 2)
                 pcall(function()
                     if math.abs(track.Speed - wanted) > 0.001 then
                         track:AdjustSpeed(wanted)
@@ -7375,7 +7375,9 @@ EmoteRender = function()
                 Position = UDim2.fromOffset(18, 128),
                 Size = UDim2.new(1, -36, 0, 5),
                 BackgroundColor3 = C.border,
-                BorderSizePixel = 0
+                BorderSizePixel = 0,
+                Active = true,
+                ZIndex = 12
             }, card)
             H.Corner(rail, 3)
             local fill = H.Create("Frame", {
@@ -7387,14 +7389,16 @@ EmoteRender = function()
                 AnchorPoint = Vector2.new(0.5, 0.5),
                 Size = UDim2.fromOffset(12, 12),
                 BackgroundColor3 = C.purple,
-                BorderSizePixel = 0
+                BorderSizePixel = 0,
+                Active = true,
+                ZIndex = 14
             }, rail)
             H.Corner(knob, 6)
             local function setSpeed(speed)
-                speed = math.clamp(math.floor(speed * 20 + 0.5) / 20, 0.1, 3)
+                speed = math.clamp(math.floor(speed * 20 + 0.5) / 20, 0.5, 2)
                 item.playbackSpeed = speed
                 value.Text = string.format("%.2fx", speed)
-                local percent = (speed - 0.1) / 2.9
+                local percent = (speed - 0.5) / 1.5
                 fill.Size = UDim2.fromScale(percent, 1)
                 knob.Position = UDim2.fromScale(percent, 0.5)
                 if EmotePlayingId == item.id and EmoteTrack then
@@ -7417,45 +7421,37 @@ EmoteRender = function()
             local dragging = false
             local function setFromX(x)
                 local width = rail.AbsoluteSize.X
-                if width <= 0 then return end
+                if width < 1 then return end
                 local fraction = math.clamp((x - rail.AbsolutePosition.X) / width, 0, 1)
-                setSpeed(0.1 + fraction * 2.9)
+                setSpeed(0.5 + fraction * 1.5)
             end
-            H.Bind(sliderHit.InputBegan, function(input)
-                if input.UserInputType == Enum.UserInputType.MouseButton1
-                    or input.UserInputType == Enum.UserInputType.Touch then
-                    dragging = true
-                    setFromX(input.Position.X)
-                    -- Track the pointer even when it leaves the slider's hit area.
-                    task.spawn(function()
-                        while dragging and Alive and sliderHit.Parent do
-                            if UIS:IsMouseButtonPressed(Enum.UserInputType.MouseButton1) then
-                                setFromX(UIS:GetMouseLocation().X)
-                            end
-                            task.wait(0.025)
-                        end
-                    end)
-                end
-            end)
-            H.Bind(sliderHit.MouseButton1Down, function(x)
+            local function beginDrag(input)
+                if input.UserInputType ~= Enum.UserInputType.MouseButton1
+                    and input.UserInputType ~= Enum.UserInputType.Touch then return end
                 dragging = true
-                setFromX(x)
-            end)
-            H.Bind(sliderHit.MouseButton1Click, function()
-                setFromX(UIS:GetMouseLocation().X)
-                EmoteSave()
-            end)
+                setFromX(input.Position.X)
+            end
+            H.Bind(sliderHit.InputBegan, beginDrag)
+            H.Bind(rail.InputBegan, beginDrag)
+            H.Bind(knob.InputBegan, beginDrag)
             H.Bind(UIS.InputChanged, function(input)
-                if dragging and input.UserInputType == Enum.UserInputType.Touch then
+                if not dragging then return end
+                if input.UserInputType == Enum.UserInputType.MouseMovement
+                    or input.UserInputType == Enum.UserInputType.Touch then
                     setFromX(input.Position.X)
                 end
             end)
             H.Bind(UIS.InputEnded, function(input)
-                if dragging and (input.UserInputType == Enum.UserInputType.MouseButton1
-                    or input.UserInputType == Enum.UserInputType.Touch) then
+                if not dragging then return end
+                if input.UserInputType == Enum.UserInputType.MouseButton1
+                    or input.UserInputType == Enum.UserInputType.Touch then
                     dragging = false
                     EmoteSave()
                 end
+            end)
+            H.Bind(sliderHit.MouseButton1Click, function()
+                setFromX(UIS:GetMouseLocation().X)
+                EmoteSave()
             end)
         end
         H.AddEntry(card, item.name .. " " .. item.creator .. " " .. item.id, "All")
@@ -9934,7 +9930,7 @@ _G.KHASTIFY_HUB_CLEANUP = function()
 end
 
 print("====================================")
-print("KHASTIFY'S UNIVERSAL HUB V190")
+print("KHASTIFY'S UNIVERSAL HUB V191")
 print("FRIENDS FILTER / INVISIBLE VISUAL UPDATE")
 print("FAVORITES SYSTEM ADDED")
 print("CHARMS ESP ADDED")
