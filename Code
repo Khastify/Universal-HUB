@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V195
+    KHASTIFY'S UNIVERSAL HUB V196
 
     NEW:
     - Favorites category
@@ -2913,7 +2913,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v195", 11, C.muted
+    Sidebar, "universal hub v196", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -7099,7 +7099,7 @@ do
     local saved = H.ReadJSON(EmoteFile)
     if saved and type(saved.items) == "table" then
         -- One-time migration: older slider versions saved incorrect values.
-        -- Start every existing emote at normal speed once, then preserve V195 edits.
+        -- Start every existing emote at normal speed once, then preserve V196 edits.
         local speedsMigrated = tonumber(saved.playbackSpeedSchema) == 2
         for _, item in ipairs(saved.items) do
             local id = tonumber(item.id)
@@ -7139,13 +7139,32 @@ H.StopCurrentEmote = function()
     end
 end
 
--- Only change the speed of the already-playing body animation.
--- Never reload, replace, or restart the emote to change its speed.
+-- Change the body animation that is actually playing on the character.
+-- Some Humanoid emote APIs return a track while the active Animator uses
+-- another instance of that same animation. Match its animation ID instead
+-- of changing only the returned track.
 local function EmoteApplyBodySpeed(speed)
+    speed = math.clamp(tonumber(speed) or 1, 0.5, 2)
     local track = EmoteTrack
     if not track then return end
-    speed = math.clamp(tonumber(speed) or 1, 0.5, 2)
     pcall(function() track:AdjustSpeed(speed) end)
+    local character = LP.Character
+    local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+    local animator = humanoid and humanoid:FindFirstChildOfClass("Animator")
+    if not animator then return end
+    local targetId
+    pcall(function()
+        targetId = track.Animation and track.Animation.AnimationId:match("%d+")
+    end)
+    if not targetId then return end
+    pcall(function()
+        for _, playing in ipairs(animator:GetPlayingAnimationTracks()) do
+            local id = playing.Animation and playing.Animation.AnimationId:match("%d+")
+            if playing == track or (id and id == targetId) then
+                playing:AdjustSpeed(speed)
+            end
+        end
+    end)
 end
 
 local function EmotePlay(item)
@@ -7231,9 +7250,7 @@ local function EmotePlay(item)
                 and track.IsPlaying and LP.Character == character do
                 local wanted = math.clamp(tonumber(item.playbackSpeed) or 1, 0.5, 2)
                 pcall(function()
-                    if math.abs(track.Speed - wanted) > 0.001 then
-                        EmoteApplyBodySpeed(wanted)
-                    end
+                    EmoteApplyBodySpeed(wanted)
                 end)
                 task.wait(0.08)
             end
