@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V186
+    KHASTIFY'S UNIVERSAL HUB V187
 
     NEW:
     - Favorites category
@@ -2913,7 +2913,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v186", 11, C.muted
+    Sidebar, "universal hub v187", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -8531,12 +8531,14 @@ H.StartSharedLarp = function()
         for _, item in ipairs(LarpItems) do
             if (item.enabled or (H.LarpPendingRespawn and selected[item]))
                 and #result < 35 then
+                -- Share visual opacity alongside size, position and rotation.
+                -- Receiving clients apply it to geometry only, preserving particles.
                 local adjustment = {}
-                for _, group in ipairs({"position", "rotation", "size"}) do
+                for _, group in ipairs({"position", "rotation", "size", "appearance"}) do
                     local src = item.adjustments and item.adjustments[group]
                     if type(src) == "table" then
                         adjustment[group] = {}
-                        for _, axis in ipairs(group == "size" and {"uniform"} or {"x", "y", "z"}) do
+                        for _, axis in ipairs(group == "size" and {"uniform"} or group == "appearance" and {"transparency"} or {"x", "y", "z"}) do
                             local n = tonumber(src[axis])
                             if n and n == n and math.abs(n) < 10000 then
                                 adjustment[group][axis] = rounded(n)
@@ -9781,7 +9783,7 @@ _G.KHASTIFY_HUB_CLEANUP = function()
 end
 
 print("====================================")
-print("KHASTIFY'S UNIVERSAL HUB V186")
+print("KHASTIFY'S UNIVERSAL HUB V187")
 print("FRIENDS FILTER / INVISIBLE VISUAL UPDATE")
 print("FAVORITES SYSTEM ADDED")
 print("CHARMS ESP ADDED")
