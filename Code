@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V201
+    KHASTIFY'S UNIVERSAL HUB V202
 
     NEW:
     - Favorites category
@@ -123,6 +123,8 @@ end
 -- player profile popups and controls created outside H.Create.
 function H.UnifyButton(button)
     if not H.ButtonTheme or not button or not button:IsA("TextButton") or not button.Parent then return end
+    -- Category tabs retain the original selected/unselected pill styling.
+    if button:GetAttribute("KhastifyCategoryTab") then return end
     local label = tostring(button.Text or "")
     local iconOnly = label == "" or label == "×" or label == "✕"
         or label == "›" or label == "‹" or label == "★"
@@ -2953,7 +2955,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v201", 11, C.muted
+    Sidebar, "universal hub v202", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -3433,6 +3435,7 @@ function H.UpdateCategories()
 
         button.TextColor3 =
             selected and C.text or C.muted
+        button.BackgroundTransparency = 0
     end
 end
 
@@ -3452,6 +3455,11 @@ function H.AddCategory(name, width)
     }, Categories)
 
     H.Corner(button, 7)
+    button:SetAttribute("KhastifyCategoryTab", true)
+    -- Remove the global action-button outline if it was added before tagging.
+    for _, child in ipairs(button:GetChildren()) do
+        if child:IsA("UIStroke") then child:Destroy() end
+    end
 
     CategoryButtons[name] = button
 
