@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V188
+    KHASTIFY'S UNIVERSAL HUB V189
 
     NEW:
     - Favorites category
@@ -2913,7 +2913,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v188", 11, C.muted
+    Sidebar, "universal hub v189", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -7209,8 +7209,22 @@ local function EmotePlay(item)
             return
         end
         EmoteTrack = track
-        pcall(function() track:AdjustSpeed(math.clamp(tonumber(item.playbackSpeed) or 1, 0.1, 3)) end)
         EmotePlayingId = item.id
+        pcall(function() track:AdjustSpeed(math.clamp(tonumber(item.playbackSpeed) or 1, 0.1, 3)) end)
+        -- The humanoid emote controller can reset AnimationTrack.Speed after PlayEmote.
+        -- Keep the selected speed applied to this exact track while it is active.
+        task.spawn(function()
+            while Alive and EmoteTrack == track and EmotePlayingId == item.id
+                and track.IsPlaying and LP.Character == character do
+                local wanted = math.clamp(tonumber(item.playbackSpeed) or 1, 0.1, 3)
+                pcall(function()
+                    if math.abs(track.Speed - wanted) > 0.001 then
+                        track:AdjustSpeed(wanted)
+                    end
+                end)
+                task.wait(0.08)
+            end
+        end)
         H.Bind(track.Stopped, function()
             if EmoteTrack == track then H.StopCurrentEmote() end
         end)
@@ -7313,20 +7327,21 @@ EmoteRender = function()
         bindButton.Position = UDim2.new(1, -119, 0, 23)
         bindButton.ZIndex = 6
 
+        -- Match the HUB's other dropdowns: minimal purple rotating chevron.
+        -- Only clicking this arrow expands settings; the card plays the emote.
         local arrow = H.Create("TextButton", {
-            Position = UDim2.new(1, -41, 0, 23),
-            Size = UDim2.fromOffset(30, 32),
-            BackgroundColor3 = C.bg,
+            Position = UDim2.new(1, -34, 0, 23),
+            Size = UDim2.fromOffset(24, 30),
+            BackgroundTransparency = 1,
             BorderSizePixel = 0,
-            Text = expanded and "▲" or "▼",
+            Text = "›",
             TextColor3 = C.purple,
             Font = Enum.Font.GothamBold,
-            TextSize = 12,
+            TextSize = 24,
+            Rotation = expanded and 90 or 0,
             AutoButtonColor = false,
-            ZIndex = 6
+            ZIndex = 8
         }, card)
-        H.Corner(arrow, 6)
-        H.Stroke(arrow, C.border)
         H.Bind(arrow.MouseButton1Click, function()
             EmoteExpanded[item.id] = not EmoteExpanded[item.id]
             EmoteRender()
@@ -7378,31 +7393,37 @@ EmoteRender = function()
             end
             setSpeed(tonumber(item.playbackSpeed) or 1)
             local sliderHit = H.Create("TextButton", {
-                Position = UDim2.new(0, 0, 0.5, -13),
-                Size = UDim2.new(1, 0, 0, 26),
+                Position = UDim2.fromOffset(18, 117),
+                Size = UDim2.new(1, -36, 0, 27),
                 BackgroundTransparency = 1,
                 Text = "",
                 AutoButtonColor = false,
-                ZIndex = 7
-            }, rail)
+                ZIndex = 9
+            }, card)
             local dragging = false
             local function setFromX(x)
                 local fraction = math.clamp((x - rail.AbsolutePosition.X) / math.max(rail.AbsoluteSize.X, 1), 0, 1)
                 setSpeed(0.1 + fraction * 2.9)
             end
+            H.Bind(sliderHit.MouseButton1Down, function(x)
+                dragging = true
+                setFromX(x)
+            end)
             H.Bind(sliderHit.InputBegan, function(input)
-                if input.UserInputType == Enum.UserInputType.MouseButton1 then
+                if input.UserInputType == Enum.UserInputType.Touch then
                     dragging = true
                     setFromX(input.Position.X)
                 end
             end)
             H.Bind(UIS.InputChanged, function(input)
-                if dragging and input.UserInputType == Enum.UserInputType.MouseMovement then
+                if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement
+                    or input.UserInputType == Enum.UserInputType.Touch) then
                     setFromX(input.Position.X)
                 end
             end)
             H.Bind(UIS.InputEnded, function(input)
-                if dragging and input.UserInputType == Enum.UserInputType.MouseButton1 then
+                if dragging and (input.UserInputType == Enum.UserInputType.MouseButton1
+                    or input.UserInputType == Enum.UserInputType.Touch) then
                     dragging = false
                     EmoteSave()
                 end
@@ -9884,7 +9905,7 @@ _G.KHASTIFY_HUB_CLEANUP = function()
 end
 
 print("====================================")
-print("KHASTIFY'S UNIVERSAL HUB V188")
+print("KHASTIFY'S UNIVERSAL HUB V189")
 print("FRIENDS FILTER / INVISIBLE VISUAL UPDATE")
 print("FAVORITES SYSTEM ADDED")
 print("CHARMS ESP ADDED")
