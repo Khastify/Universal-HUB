@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V191
+    KHASTIFY'S UNIVERSAL HUB V192
 
     NEW:
     - Favorites category
@@ -2913,7 +2913,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v191", 11, C.muted
+    Sidebar, "universal hub v192", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -7092,12 +7092,15 @@ local function EmoteSave()
             playbackSpeed = item.playbackSpeed or 1
         }
     end
-    H.WriteJSON(EmoteFile, {items = items})
+    H.WriteJSON(EmoteFile, {items = items, playbackSpeedSchema = 2})
 end
 
 do
     local saved = H.ReadJSON(EmoteFile)
     if saved and type(saved.items) == "table" then
+        -- One-time migration: older slider versions saved incorrect values.
+        -- Start every existing emote at normal speed once, then preserve V192 edits.
+        local speedsMigrated = tonumber(saved.playbackSpeedSchema) == 2
         for _, item in ipairs(saved.items) do
             local id = tonumber(item.id)
             if id and id > 0 and #EmoteItems < 200 then
@@ -7106,7 +7109,9 @@ do
                     name = tostring(item.name or ("Animation " .. id)),
                     creator = tostring(item.creator or "Unknown"),
                     assetTypeId = tonumber(item.assetTypeId),
-                    playbackSpeed = math.clamp(tonumber(item.playbackSpeed) or 1, 0.5, 2)
+                    playbackSpeed = speedsMigrated
+                        and math.clamp(tonumber(item.playbackSpeed) or 1, 0.5, 2)
+                        or 1
                 }
             end
         end
@@ -7204,8 +7209,7 @@ local function EmotePlay(item)
             return
         end
         if not track then
-            EmoteStatus("Emote unavailable in this experience (see console)")
-            warn("[KHASTIFY EMOTES V175] Roblox denied playback for", item.id, failure)
+            EmoteStatus("Emote unavailable in this experience")
             return
         end
         EmoteTrack = track
@@ -7406,6 +7410,16 @@ EmoteRender = function()
                 end
             end
             setSpeed(tonumber(item.playbackSpeed) or 1)
+            -- The normal-speed marker is one third along the 0.5x to 2x rail.
+            local normalMarker = H.Create("Frame", {
+                Position = UDim2.fromScale(1/3, 0.5),
+                AnchorPoint = Vector2.new(0.5, 0.5),
+                Size = UDim2.fromOffset(2, 11),
+                BackgroundColor3 = C.text,
+                BackgroundTransparency = 0.45,
+                BorderSizePixel = 0,
+                ZIndex = 13
+            }, rail)
             -- A full-width interactive slider surface, independent of the
             -- underlying rail and the card's play-on-click hitbox.
             local sliderHit = H.Create("TextButton", {
@@ -9930,7 +9944,7 @@ _G.KHASTIFY_HUB_CLEANUP = function()
 end
 
 print("====================================")
-print("KHASTIFY'S UNIVERSAL HUB V191")
+print("KHASTIFY'S UNIVERSAL HUB V192")
 print("FRIENDS FILTER / INVISIBLE VISUAL UPDATE")
 print("FAVORITES SYSTEM ADDED")
 print("CHARMS ESP ADDED")
