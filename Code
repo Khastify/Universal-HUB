@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V189
+    KHASTIFY'S UNIVERSAL HUB V190
 
     NEW:
     - Favorites category
@@ -7343,8 +7343,18 @@ EmoteRender = function()
             ZIndex = 8
         }, card)
         H.Bind(arrow.MouseButton1Click, function()
-            EmoteExpanded[item.id] = not EmoteExpanded[item.id]
-            EmoteRender()
+            local opening = not (EmoteExpanded[item.id] == true)
+            EmoteExpanded[item.id] = opening
+            H.Tween(arrow, {Rotation = opening and 90 or 0}, 0.22)
+            H.Tween(card, {
+                Size = UDim2.new(1, 0, 0, opening and 160 or 78),
+                BackgroundColor3 = opening and C.selected or C.card
+            }, 0.22)
+            task.delay(0.23, function()
+                if Alive and Active == "Emotes" and card.Parent then
+                    EmoteRender()
+                end
+            end)
         end)
 
         if expanded then
@@ -7392,32 +7402,51 @@ EmoteRender = function()
                 end
             end
             setSpeed(tonumber(item.playbackSpeed) or 1)
+            -- A full-width interactive slider surface, independent of the
+            -- underlying rail and the card's play-on-click hitbox.
             local sliderHit = H.Create("TextButton", {
-                Position = UDim2.fromOffset(18, 117),
-                Size = UDim2.new(1, -36, 0, 27),
+                Position = UDim2.fromOffset(18, 113),
+                Size = UDim2.new(1, -36, 0, 37),
                 BackgroundTransparency = 1,
+                BorderSizePixel = 0,
                 Text = "",
+                Active = true,
                 AutoButtonColor = false,
-                ZIndex = 9
+                ZIndex = 15
             }, card)
             local dragging = false
             local function setFromX(x)
-                local fraction = math.clamp((x - rail.AbsolutePosition.X) / math.max(rail.AbsoluteSize.X, 1), 0, 1)
+                local width = rail.AbsoluteSize.X
+                if width <= 0 then return end
+                local fraction = math.clamp((x - rail.AbsolutePosition.X) / width, 0, 1)
                 setSpeed(0.1 + fraction * 2.9)
             end
+            H.Bind(sliderHit.InputBegan, function(input)
+                if input.UserInputType == Enum.UserInputType.MouseButton1
+                    or input.UserInputType == Enum.UserInputType.Touch then
+                    dragging = true
+                    setFromX(input.Position.X)
+                    -- Track the pointer even when it leaves the slider's hit area.
+                    task.spawn(function()
+                        while dragging and Alive and sliderHit.Parent do
+                            if UIS:IsMouseButtonPressed(Enum.UserInputType.MouseButton1) then
+                                setFromX(UIS:GetMouseLocation().X)
+                            end
+                            task.wait(0.025)
+                        end
+                    end)
+                end
+            end)
             H.Bind(sliderHit.MouseButton1Down, function(x)
                 dragging = true
                 setFromX(x)
             end)
-            H.Bind(sliderHit.InputBegan, function(input)
-                if input.UserInputType == Enum.UserInputType.Touch then
-                    dragging = true
-                    setFromX(input.Position.X)
-                end
+            H.Bind(sliderHit.MouseButton1Click, function()
+                setFromX(UIS:GetMouseLocation().X)
+                EmoteSave()
             end)
             H.Bind(UIS.InputChanged, function(input)
-                if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement
-                    or input.UserInputType == Enum.UserInputType.Touch) then
+                if dragging and input.UserInputType == Enum.UserInputType.Touch then
                     setFromX(input.Position.X)
                 end
             end)
@@ -9905,7 +9934,7 @@ _G.KHASTIFY_HUB_CLEANUP = function()
 end
 
 print("====================================")
-print("KHASTIFY'S UNIVERSAL HUB V189")
+print("KHASTIFY'S UNIVERSAL HUB V190")
 print("FRIENDS FILTER / INVISIBLE VISUAL UPDATE")
 print("FAVORITES SYSTEM ADDED")
 print("CHARMS ESP ADDED")
