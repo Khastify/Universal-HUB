@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V185
+    KHASTIFY'S UNIVERSAL HUB V186
 
     NEW:
     - Favorites category
@@ -2913,7 +2913,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v185", 11, C.muted
+    Sidebar, "universal hub v186", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -5856,6 +5856,16 @@ local function LarpApplyAdjustments(item)
         item._adjustedInstance = accessory
         item._baseWeldC0 = weld.C0
         item._baseSizes = {}
+        -- Capture visual opacity per newly attached accessory. ParticleEmitters,
+        -- Trails, Beams, and their attachment objects are intentionally untouched.
+        item._baseOpacity = {}
+        for _, descendant in ipairs(accessory:GetDescendants()) do
+            if descendant:IsA("BasePart") then
+                item._baseOpacity[descendant] = descendant.Transparency
+            elseif descendant:IsA("Decal") or descendant:IsA("Texture") then
+                item._baseOpacity[descendant] = descendant.Transparency
+            end
+        end
         for _, descendant in ipairs(accessory:GetDescendants()) do
             if descendant:IsA("BasePart") then
                 item._baseSizes[descendant] = descendant.Size
@@ -5872,6 +5882,7 @@ local function LarpApplyAdjustments(item)
     local ry = math.clamp(LarpAdjustment(item, "rotation", "y", 0), -45, 45)
     local rz = math.clamp(LarpAdjustment(item, "rotation", "z", 0), -45, 45)
     local scale = math.clamp(LarpAdjustment(item, "size", "uniform", 1), 0.8, 1.2)
+    local opacity = math.clamp(LarpAdjustment(item, "appearance", "transparency", 0), 0, 1)
 
     weld.C0 = item._baseWeldC0
         * CFrame.new(px, py, pz)
@@ -5885,6 +5896,15 @@ local function LarpApplyAdjustments(item)
                 elseif part:IsA("SpecialMesh") then
                     part.Scale = baseSize * scale
                 end
+            end)
+        end
+    end
+    -- Fade only the accessory's solid geometry and decals. Keeping the
+    -- actual accessory and attachments alive preserves particle effects.
+    for visual, original in pairs(item._baseOpacity or {}) do
+        if visual.Parent then
+            pcall(function()
+                visual.Transparency = original + (1 - original) * opacity
             end)
         end
     end
@@ -6499,7 +6519,7 @@ LarpRender = function()
     for index, item in ipairs(LarpItems) do
         local expanded = LarpExpanded[item.id] == true
         local isBodyPart = LarpBodyPartTypes[item.assetTypeId] ~= nil
-        local card = H.MakeCard(expanded and (isBodyPart and 120 or 352) or 78, index)
+        local card = H.MakeCard(expanded and (isBodyPart and 120 or 399) or 78, index)
         local headerClick = H.Create("TextButton", {
             Position = UDim2.fromOffset(0, 0),
             Size = UDim2.new(1, 0, 0, 78),
@@ -6602,7 +6622,7 @@ LarpRender = function()
             LarpExpanded[item.id] = open
             H.Tween(arrow, {Rotation = open and 90 or 0})
             H.Tween(card, {
-                Size = UDim2.new(1, 0, 0, open and (isBodyPart and 120 or 352) or 78),
+                Size = UDim2.new(1, 0, 0, open and (isBodyPart and 120 or 399) or 78),
                 BackgroundColor3 = open and C.selected or C.card
             })
             task.delay(0.16, function()
@@ -6618,7 +6638,7 @@ LarpRender = function()
         elseif expanded then
             local controls = H.Create("Frame", {
                 Position = UDim2.fromOffset(10, 81),
-                Size = UDim2.new(1, -20, 0, 260),
+                Size = UDim2.new(1, -20, 0, 307),
                 BackgroundColor3 = C.bg,
                 BorderSizePixel = 0
             }, card)
@@ -6745,6 +6765,9 @@ LarpRender = function()
             makeSlider(180, "Z°", "rotation", "z", -45, 45, 0)
             groupHeader(207, "Size", "size", {uniform = 1})
             makeSlider(234, "Scale", "size", "uniform", 0.8, 1.2, 1)
+            -- Separate opacity control below Size. 0 = visible; 1 = invisible.
+            -- Particle emitters remain active at full transparency.
+            makeSlider(273, "Transparency", "appearance", "transparency", 0, 1, 0)
         end
         H.AddEntry(card, item.name .. " " .. item.creator .. " " .. item.id, "All")
         Entries[#Entries].larpItem = item
@@ -9758,7 +9781,7 @@ _G.KHASTIFY_HUB_CLEANUP = function()
 end
 
 print("====================================")
-print("KHASTIFY'S UNIVERSAL HUB V185")
+print("KHASTIFY'S UNIVERSAL HUB V186")
 print("FRIENDS FILTER / INVISIBLE VISUAL UPDATE")
 print("FAVORITES SYSTEM ADDED")
 print("CHARMS ESP ADDED")
