@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V198
+    KHASTIFY'S UNIVERSAL HUB V199
 
     NEW:
     - Favorites category
@@ -109,6 +109,37 @@ function H.Create(class, props, parent)
     end
 
     obj.Parent = parent
+
+    -- Unified outlined-button treatment for filled, labeled HUB buttons.
+    -- Leave invisible click targets, icon-only controls and overlays alone.
+    if class == "TextButton" and parent
+        and (props == nil or props.BackgroundTransparency == nil
+            or props.BackgroundTransparency < 0.95)
+        and type(obj.Text) == "string" and obj.Text ~= ""
+        and obj.Text ~= "×" and obj.Text ~= "✕"
+        and obj.Text ~= "›" and obj.Text ~= "‹"
+        and obj.Text ~= "★" and obj.Text ~= "☆" then
+        task.defer(function()
+            if not obj.Parent then return end
+            obj.BackgroundColor3 = C.card
+            obj.TextColor3 = C.text
+            obj.BorderSizePixel = 0
+            obj.BackgroundTransparency = 0.08
+            if not obj:FindFirstChildOfClass("UICorner") then
+                local corner = Instance.new("UICorner")
+                corner.CornerRadius = UDim.new(0, 7)
+                corner.Parent = obj
+            end
+            local stroke = obj:FindFirstChildOfClass("UIStroke")
+            if not stroke then
+                stroke = Instance.new("UIStroke")
+                stroke.Parent = obj
+            end
+            stroke.Color = C.border
+            stroke.Thickness = 1
+            stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+        end)
+    end
     return obj
 end
 
@@ -2913,7 +2944,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v198", 11, C.muted
+    Sidebar, "universal hub v199", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -7595,7 +7626,7 @@ function H.RenderServerFriends()
             local jobId = presence and tostring(presence.GameId or "")
             local inGame = placeId and placeId > 0 and jobId ~= ""
             local onlineNow = presence ~= nil
-            local card = H.MakeCard(inGame and 122 or 75, index)
+            local card = H.MakeCard(inGame and 94 or 75, index)
             local displayName = tostring(friend.DisplayName or friend.Username
                 or (presence and presence.DisplayName) or "Friend")
             local username = tostring(friend.Username or
