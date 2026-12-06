@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V192
+    KHASTIFY'S UNIVERSAL HUB V194
 
     NEW:
     - Favorites category
@@ -2913,7 +2913,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v192", 11, C.muted
+    Sidebar, "universal hub v194", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -7099,7 +7099,7 @@ do
     local saved = H.ReadJSON(EmoteFile)
     if saved and type(saved.items) == "table" then
         -- One-time migration: older slider versions saved incorrect values.
-        -- Start every existing emote at normal speed once, then preserve V192 edits.
+        -- Start every existing emote at normal speed once, then preserve V194 edits.
         local speedsMigrated = tonumber(saved.playbackSpeedSchema) == 2
         for _, item in ipairs(saved.items) do
             local id = tonumber(item.id)
@@ -7173,34 +7173,41 @@ local function EmotePlay(item)
     local generation = EmotePlayGeneration
     EmoteStatus("Starting emote...")
     task.spawn(function()
-        local track, failure
-        local okEmote, result = pcall(function()
-            return humanoid:PlayEmoteAndGetAnimTrackById(item.id)
-        end)
-        if okEmote and typeof(result) == "Instance" and result:IsA("AnimationTrack") then
-            track = result
-        else
-            failure = tostring(result)
-        end
+        local track
+        local desiredSpeed = math.clamp(tonumber(item.playbackSpeed) or 1, 0.5, 2)
 
-        -- Fallback only for actual Animation assets (not catalog emotes).
-        if not track and tonumber(item.assetTypeId) == 24 then
+        -- Direct animation assets are controlled by this script's Animator
+        -- track, rather than relying on Humanoid's emote controller.
+        if tonumber(item.assetTypeId) == 24 then
             local animation = Instance.new("Animation")
             animation.AnimationId = "rbxassetid://" .. tostring(item.id)
             local okLoad, loaded = pcall(function()
                 return animator:LoadAnimation(animation)
             end)
             animation:Destroy()
-            if okLoad then
-                track = loaded
-                local okPlay, err = pcall(function() track:Play(0.15) end)
-                if not okPlay then
-                    failure = tostring(err)
-                    pcall(function() track:Destroy() end)
-                    track = nil
+            if okLoad and loaded then
+                local okPlay = pcall(function()
+                    loaded.Priority = Enum.AnimationPriority.Action
+                    loaded:Play(0.12, 1, desiredSpeed)
+                end)
+                if okPlay then
+                    track = loaded
+                else
+                    pcall(function() loaded:Destroy() end)
                 end
-            else
-                failure = tostring(loaded)
+            end
+        end
+
+        -- Catalog emotes have their own asset identifiers. Roblox must
+        -- resolve these; once resolved, we control the returned track.
+        if not track then
+            local okEmote, result = pcall(function()
+                return humanoid:PlayEmoteAndGetAnimTrackById(item.id)
+            end)
+            if okEmote and typeof(result) == "Instance"
+                and result:IsA("AnimationTrack") then
+                track = result
+                pcall(function() track:AdjustSpeed(desiredSpeed) end)
             end
         end
 
@@ -7215,8 +7222,8 @@ local function EmotePlay(item)
         EmoteTrack = track
         EmotePlayingId = item.id
         pcall(function() track:AdjustSpeed(math.clamp(tonumber(item.playbackSpeed) or 1, 0.5, 2)) end)
-        -- The humanoid emote controller can reset AnimationTrack.Speed after PlayEmote.
-        -- Keep the selected speed applied to this exact track while it is active.
+        -- Maintain the selected body-animation rate on the active track.
+        -- This does not modify WalkSpeed or character physics.
         task.spawn(function()
             while Alive and EmoteTrack == track and EmotePlayingId == item.id
                 and track.IsPlaying and LP.Character == character do
@@ -8959,7 +8966,7 @@ H.StartSharedLarp = function()
                 if writeErr then warning("Publish", writeErr) end
                 if not writeErr and signature ~= Shared.lastPublished then
                     Shared.lastPublished = signature
-                    print("[KHASTIFY SHARED LARP V171] Published " .. #items .. " equipped items")
+-- Shared LARP routine status suppressed.
                 end
                 local records, readErr = httpJson("GET", DB .. path .. ".json?auth=" .. token)
                 if readErr then warning("Receive", readErr)
@@ -8969,7 +8976,7 @@ H.StartSharedLarp = function()
                         Shared._receivedOnce = true
                         local n = 0
                         if type(records) == "table" then for _ in pairs(records) do n += 1 end end
-                        print("[KHASTIFY SHARED LARP V171] Relay read successful; participants: " .. n)
+-- Shared LARP routine status suppressed.
                     end
                 end
             else
@@ -8979,7 +8986,7 @@ H.StartSharedLarp = function()
         end
         for id in pairs(Shared.remote) do destroyUser(id) end
     end)
-    print("[KHASTIFY SHARED LARP V171] Relay started; same-server participants only")
+-- Shared LARP routine status suppressed.
 end
 --==================================================
 -- V171: HUB SHARED LARP AVATAR INSPECTOR
@@ -9943,17 +9950,6 @@ _G.KHASTIFY_HUB_CLEANUP = function()
     _G.KHASTIFY_HUB_CLEANUP = nil
 end
 
-print("====================================")
-print("KHASTIFY'S UNIVERSAL HUB V192")
-print("FRIENDS FILTER / INVISIBLE VISUAL UPDATE")
-print("FAVORITES SYSTEM ADDED")
-print("CHARMS ESP ADDED")
-print("SKELETON ESP ADDED")
-print("THROUGH-WALL ESP ENABLED")
-print("FULLY RENDERED INVISIBLE AVATAR + ACCESSORY EFFECTS V137")
-print("V53 MOVEMENT LAYOUT PRESERVED")
-print("CAMERA NAMETAGS SIZE 16")
-print("SPY SYSTEM PRESERVED")
-print("AUTO EXECUTE PRESERVED")
-print("Press " .. State.menuKey .. " to open.")
-print("====================================")
+print("================")
+print(" Khastify HUB - Loaded")
+print("================")
