@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V183
+    KHASTIFY'S UNIVERSAL HUB V184
 
     NEW:
     - Favorites category
@@ -2913,7 +2913,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v183", 11, C.muted
+    Sidebar, "universal hub v184", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -8309,12 +8309,27 @@ end)
 H.Bind(Run.Heartbeat, function(dt)
     local r = (InvisibleActive and VisualRoot) or H.Root()
 
-    if State.airWalk and AirPlatform and r then
-        AirPlatform.Position = Vector3.new(
-            r.Position.X,
-            AirHeight - 0.25,
-            r.Position.Z
-        )
+    -- Keep the user's selected speed after character spawn scripts run.
+    -- Only write when necessary, so we do not reset it every frame.
+    local currentHumanoid = H.Hum()
+    if currentHumanoid and currentHumanoid.Health > 0
+        and currentHumanoid.WalkSpeed ~= State.speed then
+        currentHumanoid.WalkSpeed = State.speed
+    end
+
+    -- Air Walk is a persistent toggle. If a respawn removed its platform,
+    -- recreate it as soon as the new living character has a root part.
+    if State.airWalk and r and currentHumanoid and currentHumanoid.Health > 0 then
+        if not AirPlatform or not AirPlatform.Parent or AirHeight == nil then
+            H.StartAirWalk()
+        end
+        if AirPlatform and AirHeight then
+            AirPlatform.Position = Vector3.new(
+                r.Position.X,
+                AirHeight - 0.25,
+                r.Position.Z
+            )
+        end
     end
 
     if State.invisible then
@@ -9518,13 +9533,14 @@ H.Bind(LP.CharacterAdded, function(c)
     if Spy.active then H.StopSpy() end
 
     H.StopFly()
+    -- Remove the previous character's platform, but preserve the toggle.
+    -- The platform is recreated under the new character once its root exists.
     H.StopAirWalk()
 
     InvisibleActive = false
     H.DestroyInvisible()
 
     State.invisible = false
-    State.airWalk = false
     State.freeze = false
 
     table.clear(Collisions)
@@ -9571,6 +9587,16 @@ H.Bind(LP.CharacterAdded, function(c)
             newRoot.AssemblyLinearVelocity = Vector3.zero
             newRoot.AssemblyAngularVelocity = Vector3.zero
         end)
+    end
+
+    if State.airWalk and LP.Character == c then
+        -- Reposition immediately beneath the new feet, without requiring
+        -- the user to toggle Air Walk off and on again.
+        local newRoot = c:FindFirstChild("HumanoidRootPart")
+            or c:WaitForChild("HumanoidRootPart", 10)
+        if newRoot and LP.Character == c and State.airWalk then
+            H.StartAirWalk()
+        end
     end
 
     if State.fly then
@@ -9703,7 +9729,7 @@ _G.KHASTIFY_HUB_CLEANUP = function()
 end
 
 print("====================================")
-print("KHASTIFY'S UNIVERSAL HUB V183")
+print("KHASTIFY'S UNIVERSAL HUB V184")
 print("FRIENDS FILTER / INVISIBLE VISUAL UPDATE")
 print("FAVORITES SYSTEM ADDED")
 print("CHARMS ESP ADDED")
