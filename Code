@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V184
+    KHASTIFY'S UNIVERSAL HUB V185
 
     NEW:
     - Favorites category
@@ -2913,7 +2913,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v184", 11, C.muted
+    Sidebar, "universal hub v185", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -7204,8 +7204,32 @@ H.Bind(LP.CharacterAdded, function()
     H.StopCurrentEmote()
 end)
 
+-- Register each emote as a command so it uses the existing persistent
+-- Commands hotkey dispatcher, binding UI, and saved keybinds.
+local function EmoteCommandName(item)
+    return "Emote:" .. tostring(item.id)
+end
+local function EmoteRegisterCommand(item)
+    local commandName = EmoteCommandName(item)
+    Commands[commandName] = function()
+        if not Alive then return end
+        for _, current in ipairs(EmoteItems) do
+            if current.id == item.id then
+                EmotePlay(current)
+                return
+            end
+        end
+    end
+end
+for _, item in ipairs(EmoteItems) do
+    EmoteRegisterCommand(item)
+end
+
 EmoteRender = function()
     if Active ~= "Emotes" then return end
+    for _, item in ipairs(EmoteItems) do
+        KeybindButtons[EmoteCommandName(item)] = nil
+    end
     H.ClearList()
     for index, item in ipairs(EmoteItems) do
         local card = H.MakeCard(78, index)
@@ -7219,43 +7243,47 @@ EmoteRender = function()
         H.Corner(icon, 7)
         local title = H.Label(card, item.name, 13, C.text, true)
         title.Position = UDim2.fromOffset(78, 9)
-        title.Size = UDim2.new(1, -168, 0, 21)
+        title.Size = UDim2.new(1, -176, 0, 21)
         local creator = H.Label(card, item.creator, 11, C.muted)
         creator.Position = UDim2.fromOffset(78, 31)
-        creator.Size = UDim2.new(1, -168, 0, 17)
+        creator.Size = UDim2.new(1, -176, 0, 17)
         local idLabel = H.Label(card, tostring(item.id), 10, C.faint)
         idLabel.Position = UDim2.fromOffset(78, 52)
-        idLabel.Size = UDim2.new(1, -168, 0, 16)
-        local playing = EmotePlayingId == item.id
-        local button = H.Create("TextButton", {
-            Position = UDim2.new(1, -120, 0, 24),
-            Size = UDim2.fromOffset(76, 30),
-            Text = EmoteRemoveMode and "REMOVE" or (playing and "STOP" or "PLAY"),
-            TextColor3 = C.purple,
-            Font = Enum.Font.GothamBold,
-            TextSize = 12,
-            BackgroundColor3 = C.hover,
+        idLabel.Size = UDim2.new(1, -176, 0, 16)
+
+        -- Transparent hit target spans the entire card; the bind button sits
+        -- above it so clicking the bind button does not play the emote.
+        local hit = H.Create("TextButton", {
+            Size = UDim2.fromScale(1, 1),
+            BackgroundTransparency = 1,
             BorderSizePixel = 0,
-            AutoButtonColor = false
+            Text = "",
+            AutoButtonColor = false,
+            ZIndex = 4
         }, card)
-        H.Corner(button, 8)
-        H.Stroke(button, C.purple)
-        H.Bind(button.MouseButton1Click, function()
+        H.Bind(hit.MouseButton1Click, function()
             if EmoteRemoveMode then
                 if EmotePlayingId == item.id then H.StopCurrentEmote() end
+                local commandName = EmoteCommandName(item)
+                Commands[commandName] = nil
+                Keybinds[commandName] = nil
+                KeybindButtons[commandName] = nil
                 for i, candidate in ipairs(EmoteItems) do
                     if candidate == item then table.remove(EmoteItems, i); break end
                 end
                 EmoteSave()
+                H.Save()
                 EmoteStatus("Removed " .. item.name)
                 EmoteRender()
             else
                 EmotePlay(item)
             end
         end)
-        local arrow = H.Label(card, "›", 24, C.purple, true)
-        arrow.Position = UDim2.new(1, -32, 0, 20)
-        arrow.Size = UDim2.fromOffset(20, 32)
+        local commandName = EmoteCommandName(item)
+        EmoteRegisterCommand(item)
+        local bindButton = H.AddKeybindButton(card, commandName, 23)
+        bindButton.Position = UDim2.new(1, -88, 0, 23)
+        bindButton.ZIndex = 6
         H.AddEntry(card, item.name .. " " .. item.creator .. " " .. item.id, "All")
     end
     H.Filter()
@@ -7374,6 +7402,7 @@ local function EmotePrompt()
                 assetTypeId = assetType
             }
             EmoteSave()
+            EmoteRegisterCommand(EmoteItems[#EmoteItems])
             overlay:Destroy()
             EmoteModal = nil
             EmoteRender()
@@ -9729,7 +9758,7 @@ _G.KHASTIFY_HUB_CLEANUP = function()
 end
 
 print("====================================")
-print("KHASTIFY'S UNIVERSAL HUB V184")
+print("KHASTIFY'S UNIVERSAL HUB V185")
 print("FRIENDS FILTER / INVISIBLE VISUAL UPDATE")
 print("FAVORITES SYSTEM ADDED")
 print("CHARMS ESP ADDED")
