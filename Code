@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V194
+    KHASTIFY'S UNIVERSAL HUB V195
 
     NEW:
     - Favorites category
@@ -2913,7 +2913,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v194", 11, C.muted
+    Sidebar, "universal hub v195", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -7099,7 +7099,7 @@ do
     local saved = H.ReadJSON(EmoteFile)
     if saved and type(saved.items) == "table" then
         -- One-time migration: older slider versions saved incorrect values.
-        -- Start every existing emote at normal speed once, then preserve V194 edits.
+        -- Start every existing emote at normal speed once, then preserve V195 edits.
         local speedsMigrated = tonumber(saved.playbackSpeedSchema) == 2
         for _, item in ipairs(saved.items) do
             local id = tonumber(item.id)
@@ -7139,6 +7139,15 @@ H.StopCurrentEmote = function()
     end
 end
 
+-- Only change the speed of the already-playing body animation.
+-- Never reload, replace, or restart the emote to change its speed.
+local function EmoteApplyBodySpeed(speed)
+    local track = EmoteTrack
+    if not track then return end
+    speed = math.clamp(tonumber(speed) or 1, 0.5, 2)
+    pcall(function() track:AdjustSpeed(speed) end)
+end
+
 local function EmotePlay(item)
     if EmotePlayingId == item.id then
         H.StopCurrentEmote()
@@ -7173,41 +7182,34 @@ local function EmotePlay(item)
     local generation = EmotePlayGeneration
     EmoteStatus("Starting emote...")
     task.spawn(function()
-        local track
-        local desiredSpeed = math.clamp(tonumber(item.playbackSpeed) or 1, 0.5, 2)
+        local track, failure
+        local okEmote, result = pcall(function()
+            return humanoid:PlayEmoteAndGetAnimTrackById(item.id)
+        end)
+        if okEmote and typeof(result) == "Instance" and result:IsA("AnimationTrack") then
+            track = result
+        else
+            failure = tostring(result)
+        end
 
-        -- Direct animation assets are controlled by this script's Animator
-        -- track, rather than relying on Humanoid's emote controller.
-        if tonumber(item.assetTypeId) == 24 then
+        -- Fallback only for actual Animation assets (not catalog emotes).
+        if not track and tonumber(item.assetTypeId) == 24 then
             local animation = Instance.new("Animation")
             animation.AnimationId = "rbxassetid://" .. tostring(item.id)
             local okLoad, loaded = pcall(function()
                 return animator:LoadAnimation(animation)
             end)
             animation:Destroy()
-            if okLoad and loaded then
-                local okPlay = pcall(function()
-                    loaded.Priority = Enum.AnimationPriority.Action
-                    loaded:Play(0.12, 1, desiredSpeed)
-                end)
-                if okPlay then
-                    track = loaded
-                else
-                    pcall(function() loaded:Destroy() end)
+            if okLoad then
+                track = loaded
+                local okPlay, err = pcall(function() track:Play(0.15) end)
+                if not okPlay then
+                    failure = tostring(err)
+                    pcall(function() track:Destroy() end)
+                    track = nil
                 end
-            end
-        end
-
-        -- Catalog emotes have their own asset identifiers. Roblox must
-        -- resolve these; once resolved, we control the returned track.
-        if not track then
-            local okEmote, result = pcall(function()
-                return humanoid:PlayEmoteAndGetAnimTrackById(item.id)
-            end)
-            if okEmote and typeof(result) == "Instance"
-                and result:IsA("AnimationTrack") then
-                track = result
-                pcall(function() track:AdjustSpeed(desiredSpeed) end)
+            else
+                failure = tostring(loaded)
             end
         end
 
@@ -7221,16 +7223,16 @@ local function EmotePlay(item)
         end
         EmoteTrack = track
         EmotePlayingId = item.id
-        pcall(function() track:AdjustSpeed(math.clamp(tonumber(item.playbackSpeed) or 1, 0.5, 2)) end)
-        -- Maintain the selected body-animation rate on the active track.
-        -- This does not modify WalkSpeed or character physics.
+        EmoteApplyBodySpeed(item.playbackSpeed)
+        -- The humanoid emote controller can reset AnimationTrack.Speed after PlayEmote.
+        -- Keep the selected speed applied to this exact track while it is active.
         task.spawn(function()
             while Alive and EmoteTrack == track and EmotePlayingId == item.id
                 and track.IsPlaying and LP.Character == character do
                 local wanted = math.clamp(tonumber(item.playbackSpeed) or 1, 0.5, 2)
                 pcall(function()
                     if math.abs(track.Speed - wanted) > 0.001 then
-                        track:AdjustSpeed(wanted)
+                        EmoteApplyBodySpeed(wanted)
                     end
                 end)
                 task.wait(0.08)
@@ -7413,7 +7415,7 @@ EmoteRender = function()
                 fill.Size = UDim2.fromScale(percent, 1)
                 knob.Position = UDim2.fromScale(percent, 0.5)
                 if EmotePlayingId == item.id and EmoteTrack then
-                    pcall(function() EmoteTrack:AdjustSpeed(speed) end)
+                    EmoteApplyBodySpeed(speed)
                 end
             end
             setSpeed(tonumber(item.playbackSpeed) or 1)
@@ -7453,8 +7455,6 @@ EmoteRender = function()
                 setFromX(input.Position.X)
             end
             H.Bind(sliderHit.InputBegan, beginDrag)
-            H.Bind(rail.InputBegan, beginDrag)
-            H.Bind(knob.InputBegan, beginDrag)
             H.Bind(UIS.InputChanged, function(input)
                 if not dragging then return end
                 if input.UserInputType == Enum.UserInputType.MouseMovement
@@ -9950,6 +9950,6 @@ _G.KHASTIFY_HUB_CLEANUP = function()
     _G.KHASTIFY_HUB_CLEANUP = nil
 end
 
-print("================")
+print("=======================")
 print(" Khastify HUB - Loaded")
-print("================")
+print("=======================")
