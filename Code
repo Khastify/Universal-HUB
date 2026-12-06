@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V197
+    KHASTIFY'S UNIVERSAL HUB V198
 
     NEW:
     - Favorites category
@@ -2913,7 +2913,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v197", 11, C.muted
+    Sidebar, "universal hub v198", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -7311,7 +7311,7 @@ EmoteRender = function()
         local commandName = EmoteCommandName(item)
         EmoteRegisterCommand(item)
         local bindButton = H.AddKeybindButton(card, commandName, 23)
-        bindButton.Position = UDim2.new(1, -119, 0, 23)
+        bindButton.Position = UDim2.new(1, -106, 0, 23)
         bindButton.ZIndex = 6
 
         H.AddEntry(card, item.name .. " " .. item.creator .. " " .. item.id, "All")
@@ -7564,10 +7564,20 @@ function H.RenderServerFriends()
             or CurrentCategory ~= "Friends"
             or generation ~= ServerBrowser.generation then return end
 
+        -- Playing friends first, then online friends, then offline friends.
         table.sort(allFriends, function(a, b)
-            local aOnline = onlineById[tonumber(a.Id)] ~= nil
-            local bOnline = onlineById[tonumber(b.Id)] ~= nil
-            if aOnline ~= bOnline then return aOnline end
+            local function rank(friend)
+                local presence = onlineById[tonumber(friend.Id)]
+                if not presence then return 2 end
+                local placeId = tonumber(presence.PlaceId)
+                local jobId = tostring(presence.GameId or "")
+                if placeId and placeId > 0 and jobId ~= "" then
+                    return 0
+                end
+                return 1
+            end
+            local aRank, bRank = rank(a), rank(b)
+            if aRank ~= bRank then return aRank < bRank end
             return tostring(a.DisplayName or a.Username or ""):lower()
                 < tostring(b.DisplayName or b.Username or ""):lower()
         end)
@@ -7613,16 +7623,18 @@ function H.RenderServerFriends()
                 population.Position = UDim2.fromOffset(13, 71)
                 population.Size = UDim2.new(0.5, -13, 0, 19)
                 local join = H.Create("TextButton", {
-                    Position = UDim2.new(1, -116, 0, 78),
-                    Size = UDim2.fromOffset(103, 32),
-                    BackgroundColor3 = C.selected,
+                    AnchorPoint = Vector2.new(1, 0.5),
+                    Position = UDim2.new(1, -13, 0.5, 0),
+                    Size = UDim2.fromOffset(103, 34),
+                    BackgroundColor3 = C.card,
                     Text = "Join Server",
-                    TextColor3 = C.purple,
+                    TextColor3 = C.text,
                     Font = Enum.Font.GothamBold,
                     TextSize = 11,
                     AutoButtonColor = false
                 }, card)
                 H.Corner(join, 7)
+                H.Stroke(join, C.border)
                 H.Bind(join.MouseButton1Click, function()
                     local okJoin = H.JoinServer(placeId, jobId)
                     if not okJoin then
