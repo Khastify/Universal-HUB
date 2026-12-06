@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V200
+    KHASTIFY'S UNIVERSAL HUB V201
 
     NEW:
     - Favorites category
@@ -122,15 +122,15 @@ end
 -- A single appearance for all visible text action buttons, including
 -- player profile popups and controls created outside H.Create.
 function H.UnifyButton(button)
-    if not button or not button:IsA("TextButton") or not button.Parent then return end
+    if not H.ButtonTheme or not button or not button:IsA("TextButton") or not button.Parent then return end
     local label = tostring(button.Text or "")
     local iconOnly = label == "" or label == "×" or label == "✕"
         or label == "›" or label == "‹" or label == "★"
         or label == "☆" or label == "−" or label == "+"
         or label == "⌄" or label == "⌃"
     if iconOnly or button.BackgroundTransparency >= 0.95 then return end
-    button.BackgroundColor3 = C.card
-    button.TextColor3 = C.text
+    button.BackgroundColor3 = H.ButtonTheme.card
+    button.TextColor3 = H.ButtonTheme.text
     button.BackgroundTransparency = 0.08
     button.BorderSizePixel = 0
     button.AutoButtonColor = false
@@ -145,7 +145,7 @@ function H.UnifyButton(button)
         stroke = Instance.new("UIStroke")
         stroke.Parent = button
     end
-    stroke.Color = C.border
+    stroke.Color = H.ButtonTheme.border
     stroke.Thickness = 1
     stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 end
@@ -225,6 +225,8 @@ local C = {
     purple = Color3.fromRGB(157, 91, 255),
     green = Color3.fromRGB(103, 215, 153)
 }
+H.ButtonTheme = C -- Available to early-defined button helpers.
+
 
 
 -- V179: Theme palette is held in H to avoid Luau's 200-local limit.
@@ -2951,7 +2953,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v200", 11, C.muted
+    Sidebar, "universal hub v201", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
