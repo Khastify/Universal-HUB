@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V187
+    KHASTIFY'S UNIVERSAL HUB V188
 
     NEW:
     - Favorites category
@@ -2913,7 +2913,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v187", 11, C.muted
+    Sidebar, "universal hub v188", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -7079,6 +7079,7 @@ local EmotePlayingId
 local EmotePlayGeneration = 0
 local EmoteStatusLabel
 local EmoteRender
+local EmoteExpanded = {}
 
 local function EmoteSave()
     local items = {}
@@ -7087,7 +7088,8 @@ local function EmoteSave()
             id = item.id,
             name = item.name,
             creator = item.creator,
-            assetTypeId = item.assetTypeId
+            assetTypeId = item.assetTypeId,
+            playbackSpeed = item.playbackSpeed or 1
         }
     end
     H.WriteJSON(EmoteFile, {items = items})
@@ -7103,7 +7105,8 @@ do
                     id = id,
                     name = tostring(item.name or ("Animation " .. id)),
                     creator = tostring(item.creator or "Unknown"),
-                    assetTypeId = tonumber(item.assetTypeId)
+                    assetTypeId = tonumber(item.assetTypeId),
+                    playbackSpeed = math.clamp(tonumber(item.playbackSpeed) or 1, 0.1, 3)
                 }
             end
         end
@@ -7206,6 +7209,7 @@ local function EmotePlay(item)
             return
         end
         EmoteTrack = track
+        pcall(function() track:AdjustSpeed(math.clamp(tonumber(item.playbackSpeed) or 1, 0.1, 3)) end)
         EmotePlayingId = item.id
         H.Bind(track.Stopped, function()
             if EmoteTrack == track then H.StopCurrentEmote() end
@@ -7255,7 +7259,8 @@ EmoteRender = function()
     end
     H.ClearList()
     for index, item in ipairs(EmoteItems) do
-        local card = H.MakeCard(78, index)
+        local expanded = EmoteExpanded[item.id] == true
+        local card = H.MakeCard(expanded and 160 or 78, index)
         local icon = H.Create("ImageLabel", {
             Position = UDim2.fromOffset(10, 10),
             Size = UDim2.fromOffset(58, 58),
@@ -7266,18 +7271,17 @@ EmoteRender = function()
         H.Corner(icon, 7)
         local title = H.Label(card, item.name, 13, C.text, true)
         title.Position = UDim2.fromOffset(78, 9)
-        title.Size = UDim2.new(1, -176, 0, 21)
+        title.Size = UDim2.new(1, -205, 0, 21)
         local creator = H.Label(card, item.creator, 11, C.muted)
         creator.Position = UDim2.fromOffset(78, 31)
-        creator.Size = UDim2.new(1, -176, 0, 17)
+        creator.Size = UDim2.new(1, -205, 0, 17)
         local idLabel = H.Label(card, tostring(item.id), 10, C.faint)
         idLabel.Position = UDim2.fromOffset(78, 52)
-        idLabel.Size = UDim2.new(1, -176, 0, 16)
+        idLabel.Size = UDim2.new(1, -205, 0, 16)
 
-        -- Transparent hit target spans the entire card; the bind button sits
-        -- above it so clicking the bind button does not play the emote.
+        -- Only the arrow expands the card. Clicking the card itself plays it.
         local hit = H.Create("TextButton", {
-            Size = UDim2.fromScale(1, 1),
+            Size = UDim2.new(1, 0, 0, 78),
             BackgroundTransparency = 1,
             BorderSizePixel = 0,
             Text = "",
@@ -7291,6 +7295,7 @@ EmoteRender = function()
                 Commands[commandName] = nil
                 Keybinds[commandName] = nil
                 KeybindButtons[commandName] = nil
+                EmoteExpanded[item.id] = nil
                 for i, candidate in ipairs(EmoteItems) do
                     if candidate == item then table.remove(EmoteItems, i); break end
                 end
@@ -7305,8 +7310,104 @@ EmoteRender = function()
         local commandName = EmoteCommandName(item)
         EmoteRegisterCommand(item)
         local bindButton = H.AddKeybindButton(card, commandName, 23)
-        bindButton.Position = UDim2.new(1, -88, 0, 23)
+        bindButton.Position = UDim2.new(1, -119, 0, 23)
         bindButton.ZIndex = 6
+
+        local arrow = H.Create("TextButton", {
+            Position = UDim2.new(1, -41, 0, 23),
+            Size = UDim2.fromOffset(30, 32),
+            BackgroundColor3 = C.bg,
+            BorderSizePixel = 0,
+            Text = expanded and "▲" or "▼",
+            TextColor3 = C.purple,
+            Font = Enum.Font.GothamBold,
+            TextSize = 12,
+            AutoButtonColor = false,
+            ZIndex = 6
+        }, card)
+        H.Corner(arrow, 6)
+        H.Stroke(arrow, C.border)
+        H.Bind(arrow.MouseButton1Click, function()
+            EmoteExpanded[item.id] = not EmoteExpanded[item.id]
+            EmoteRender()
+        end)
+
+        if expanded then
+            local divider = H.Create("Frame", {
+                Position = UDim2.fromOffset(13, 79),
+                Size = UDim2.new(1, -26, 0, 1),
+                BorderSizePixel = 0,
+                BackgroundColor3 = C.border
+            }, card)
+            local label = H.Label(card, "Playback Speed", 12, C.text, true)
+            label.Position = UDim2.fromOffset(15, 88)
+            label.Size = UDim2.new(1, -100, 0, 22)
+            local value = H.Label(card, "", 12, C.purple, true)
+            value.Position = UDim2.new(1, -85, 0, 88)
+            value.Size = UDim2.fromOffset(70, 22)
+            value.TextXAlignment = Enum.TextXAlignment.Right
+            local rail = H.Create("Frame", {
+                Position = UDim2.fromOffset(18, 128),
+                Size = UDim2.new(1, -36, 0, 5),
+                BackgroundColor3 = C.border,
+                BorderSizePixel = 0
+            }, card)
+            H.Corner(rail, 3)
+            local fill = H.Create("Frame", {
+                BackgroundColor3 = C.purple,
+                BorderSizePixel = 0
+            }, rail)
+            H.Corner(fill, 3)
+            local knob = H.Create("Frame", {
+                AnchorPoint = Vector2.new(0.5, 0.5),
+                Size = UDim2.fromOffset(12, 12),
+                BackgroundColor3 = C.purple,
+                BorderSizePixel = 0
+            }, rail)
+            H.Corner(knob, 6)
+            local function setSpeed(speed)
+                speed = math.clamp(math.floor(speed * 20 + 0.5) / 20, 0.1, 3)
+                item.playbackSpeed = speed
+                value.Text = string.format("%.2fx", speed)
+                local percent = (speed - 0.1) / 2.9
+                fill.Size = UDim2.fromScale(percent, 1)
+                knob.Position = UDim2.fromScale(percent, 0.5)
+                if EmotePlayingId == item.id and EmoteTrack then
+                    pcall(function() EmoteTrack:AdjustSpeed(speed) end)
+                end
+            end
+            setSpeed(tonumber(item.playbackSpeed) or 1)
+            local sliderHit = H.Create("TextButton", {
+                Position = UDim2.new(0, 0, 0.5, -13),
+                Size = UDim2.new(1, 0, 0, 26),
+                BackgroundTransparency = 1,
+                Text = "",
+                AutoButtonColor = false,
+                ZIndex = 7
+            }, rail)
+            local dragging = false
+            local function setFromX(x)
+                local fraction = math.clamp((x - rail.AbsolutePosition.X) / math.max(rail.AbsoluteSize.X, 1), 0, 1)
+                setSpeed(0.1 + fraction * 2.9)
+            end
+            H.Bind(sliderHit.InputBegan, function(input)
+                if input.UserInputType == Enum.UserInputType.MouseButton1 then
+                    dragging = true
+                    setFromX(input.Position.X)
+                end
+            end)
+            H.Bind(UIS.InputChanged, function(input)
+                if dragging and input.UserInputType == Enum.UserInputType.MouseMovement then
+                    setFromX(input.Position.X)
+                end
+            end)
+            H.Bind(UIS.InputEnded, function(input)
+                if dragging and input.UserInputType == Enum.UserInputType.MouseButton1 then
+                    dragging = false
+                    EmoteSave()
+                end
+            end)
+        end
         H.AddEntry(card, item.name .. " " .. item.creator .. " " .. item.id, "All")
     end
     H.Filter()
@@ -9783,7 +9884,7 @@ _G.KHASTIFY_HUB_CLEANUP = function()
 end
 
 print("====================================")
-print("KHASTIFY'S UNIVERSAL HUB V187")
+print("KHASTIFY'S UNIVERSAL HUB V188")
 print("FRIENDS FILTER / INVISIBLE VISUAL UPDATE")
 print("FAVORITES SYSTEM ADDED")
 print("CHARMS ESP ADDED")
