@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V202
+    KHASTIFY'S UNIVERSAL HUB V203
 
     NEW:
     - Favorites category
@@ -494,11 +494,14 @@ local Defaults = {
     speed = 16,
     jump = 50,
     flySpeed = 60,
+    vehicleFlySpeed = 60,
     dashPower = 84
 }
 
 local State = {
     fly = false,
+    vehicleFly = false,
+    vehicleFlySpeed = Defaults.vehicleFlySpeed,
     flySpeed = Defaults.flySpeed,
     flyAnim = false,
     noclip = false,
@@ -526,8 +529,9 @@ local State = {
     uiY = 0.5
 }
 
+State.vehicleFly = false
 State.gtaCinematicDistance = math.clamp(tonumber(State.gtaCinematicDistance) or 200, 1, 200)
-local PersistentKeys = {"fly", "flyAnim", "noclip", "infiniteJump", "clickTP", "gtaTeleport", "gtaCinematicTP", "gtaCinematicSpy", "gtaCinematicMosquito", "gtaCinematicDistance", "airWalk", "invisible", "headless", "freeze", "fullbright", "charms", "skeleton", "antiInvis"}
+local PersistentKeys = {"vehicleFly", "fly", "flyAnim", "noclip", "infiniteJump", "clickTP", "gtaTeleport", "gtaCinematicTP", "gtaCinematicSpy", "gtaCinematicMosquito", "gtaCinematicDistance", "airWalk", "invisible", "headless", "freeze", "fullbright", "charms", "skeleton", "antiInvis"}
 local ESPColors = {charms = Color3.fromRGB(157,91,255), skeleton = Color3.fromRGB(157,91,255)}
 local function ColorToSave(color)
     return {math.floor(color.R*255+0.5),math.floor(color.G*255+0.5),math.floor(color.B*255+0.5)}
@@ -613,7 +617,7 @@ end
 
 function H.Save()
     local storedState = {
-        flySpeed = State.flySpeed, speed = State.speed, jump = State.jump,
+        flySpeed = State.flySpeed, vehicleFlySpeed = State.vehicleFlySpeed, speed = State.speed, jump = State.jump,
         dashPower = State.dashPower, autoExecute = State.autoExecute,
         menuKey = State.menuKey, uiX = State.uiX, uiY = State.uiY
     }
@@ -821,6 +825,84 @@ function H.StartFly()
     FlyGyro.P = 9000
     FlyGyro.Parent = r
 end
+
+State.vehicleFly = false -- Never restore active physics constraints from saved settings.
+
+-- Vehicle Fly uses the occupied seat's connected physics assembly.
+-- The existing character Fly controller is intentionally independent.
+H.VehicleFly = {seat = nil, root = nil, velocity = nil, gyro = nil}
+
+function H.StopVehicleFly()
+    local data = H.VehicleFly
+    if data.velocity then data.velocity:Destroy() end
+    if data.gyro then data.gyro:Destroy() end
+    data.velocity, data.gyro, data.seat, data.root = nil, nil, nil, nil
+    State.vehicleFly = false
+end
+
+function H.StartVehicleFly()
+    H.StopVehicleFly()
+    local humanoid = H.Hum()
+    local seat = humanoid and humanoid.SeatPart
+    if not seat or not seat:IsA("BasePart") or not seat:IsDescendantOf(workspace) then
+        return false
+    end
+    local root = seat.AssemblyRootPart or seat
+    if root.Anchored then return false end
+    local data = H.VehicleFly
+    data.seat, data.root = seat, root
+    local velocity = Instance.new("BodyVelocity")
+    velocity.Name = "KhastifyVehicleFlyVelocity"
+    velocity.MaxForce = Vector3.new(1e9, 1e9, 1e9)
+    velocity.P = 16000
+    velocity.Velocity = Vector3.zero
+    velocity.Parent = root
+    local gyro = Instance.new("BodyGyro")
+    gyro.Name = "KhastifyVehicleFlyStabilizer"
+    gyro.MaxTorque = Vector3.new(1e9, 1e9, 1e9)
+    gyro.P = 18000
+    gyro.D = 1100
+    gyro.CFrame = root.CFrame
+    gyro.Parent = root
+    data.velocity, data.gyro = velocity, gyro
+    State.vehicleFly = true
+    return true
+end
+
+H.Bind(Run.Heartbeat, function()
+    if not State.vehicleFly then return end
+    local data = H.VehicleFly
+    local humanoid = H.Hum()
+    if not Alive or not humanoid or humanoid.SeatPart ~= data.seat
+        or not data.root or not data.root.Parent
+        or not data.velocity or not data.velocity.Parent
+        or not data.gyro or not data.gyro.Parent then
+        H.StopVehicleFly()
+        return
+    end
+    local camera = workspace.CurrentCamera
+    if not camera then return end
+    local cf = camera.CFrame
+    local direction = Vector3.zero
+    if UIS:IsKeyDown(Enum.KeyCode.W) then direction += cf.LookVector end
+    if UIS:IsKeyDown(Enum.KeyCode.S) then direction -= cf.LookVector end
+    if UIS:IsKeyDown(Enum.KeyCode.D) then direction += cf.RightVector end
+    if UIS:IsKeyDown(Enum.KeyCode.A) then direction -= cf.RightVector end
+    if UIS:IsKeyDown(Enum.KeyCode.Space) then direction += Vector3.yAxis end
+    if UIS:IsKeyDown(Enum.KeyCode.LeftControl)
+        or UIS:IsKeyDown(Enum.KeyCode.RightControl) then
+        direction -= Vector3.yAxis
+    end
+    data.velocity.Velocity = (direction.Magnitude > 0 and direction.Unit
+        or Vector3.zero) * math.clamp(tonumber(State.vehicleFlySpeed) or 60, 0, 500)
+    local facing = Vector3.new(cf.LookVector.X, 0, cf.LookVector.Z)
+    if facing.Magnitude > 0.001 then
+        -- Maintain the assembly's seat-relative orientation while leveling.
+        local offset = data.seat.CFrame:ToObjectSpace(data.root.CFrame)
+        data.gyro.CFrame = CFrame.lookAt(data.root.Position,
+            data.root.Position + facing.Unit, Vector3.yAxis) * offset.Rotation
+    end
+end)
 
 function H.Platform(name, size)
     return H.Create("Part", {
@@ -2955,7 +3037,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v202", 11, C.muted
+    Sidebar, "universal hub v203", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -4246,6 +4328,32 @@ Sections.Commands = function()
             end
 
             status.Text = State.fly and "Enabled" or "Disabled"
+            H.Save()
+        end
+    )
+
+    H.CombinedFeature(
+        "Vehicle Fly",
+        "Movement",
+        "Vehicle Fly Speed",
+        "vehicleFlySpeed",
+        500,
+        Defaults.vehicleFlySpeed,
+        State.vehicleFly and "Enabled" or "Disabled",
+        function(status)
+            if State.vehicleFly then
+                H.StopVehicleFly()
+            else
+                if not H.StartVehicleFly() then
+                    status.Text = "Sit in an unanchored vehicle first"
+                    return
+                end
+            end
+            status.Text = State.vehicleFly and "Enabled" or "Disabled"
+            H.Save()
+        end,
+        function(value)
+            State.vehicleFlySpeed = value
             H.Save()
         end
     )
@@ -9827,6 +9935,7 @@ end)
 --==================================================
 
 H.Bind(LP.CharacterAdded, function(c)
+    H.StopVehicleFly()
     if Spy.active then H.StopSpy() end
 
     H.StopFly()
@@ -9994,6 +10103,7 @@ _G.KHASTIFY_HUB_CLEANUP = function()
 
     State.fly = false
     H.StopFly()
+    H.StopVehicleFly()
 
     State.invisible = false
     H.SetInvisible(false)
