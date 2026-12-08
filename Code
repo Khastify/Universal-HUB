@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V204
+    KHASTIFY'S UNIVERSAL HUB V205
 
     NEW:
     - Favorites category
@@ -831,7 +831,7 @@ State.vehicleFly = false -- Never restore active physics constraints from saved 
 -- Vehicle Fly uses the occupied seat's connected physics assembly.
 -- The existing character Fly controller is intentionally independent.
 H.VehicleFly = {seat = nil, root = nil, velocity = nil, gyro = nil,
-    controlAction = "KhastifyVehicleFlyControlsV204"}
+    lastError = nil, controlAction = "KhastifyVehicleFlyControlsV205"}
 
 -- Intercept the default driving keys at a higher priority than Roblox's
 -- character/vehicle controller, only while Vehicle Fly is enabled.
@@ -871,34 +871,66 @@ function H.StopVehicleFly()
     State.vehicleFly = false
 end
 
+-- Returns (success, reason) so the card can show WHY activation failed.
+-- Some custom builders use a regular Seat, not a VehicleSeat.
 function H.StartVehicleFly()
     H.StopVehicleFly()
+    local data = H.VehicleFly
     local humanoid = H.Hum()
-    local seat = humanoid and humanoid.SeatPart
+    if not humanoid then
+        data.lastError = "Character humanoid not found"
+        return false, data.lastError
+    end
+    local seat = humanoid.SeatPart
+    if not seat then
+        -- Allow the seat-weld path on experiences where SeatPart is delayed.
+        local character = H.Char()
+        local rootPart = character and character:FindFirstChild("HumanoidRootPart")
+        if rootPart then
+            for _, connected in ipairs(rootPart:GetConnectedParts(true)) do
+                if connected:IsA("Seat") or connected:IsA("VehicleSeat") then
+                    seat = connected
+                    break
+                end
+            end
+        end
+    end
     if not seat or not seat:IsA("BasePart") or not seat:IsDescendantOf(workspace) then
-        return false
+        data.lastError = "No occupied seat detected"
+        return false, data.lastError
     end
     local root = seat.AssemblyRootPart or seat
-    if root.Anchored then return false end
-    local data = H.VehicleFly
+    if root.Anchored then
+        data.lastError = "Vehicle assembly is anchored"
+        return false, data.lastError
+    end
+    local ok, err = pcall(function()
+        local velocity = Instance.new("BodyVelocity")
+        velocity.Name = "KhastifyVehicleFlyVelocity"
+        velocity.MaxForce = Vector3.new(1e9, 1e9, 1e9)
+        velocity.P = 16000
+        velocity.Velocity = Vector3.zero
+        velocity.Parent = root
+        data.velocity = velocity
+        local gyro = Instance.new("BodyGyro")
+        gyro.Name = "KhastifyVehicleFlyStabilizer"
+        gyro.MaxTorque = Vector3.new(1e9, 1e9, 1e9)
+        gyro.P = 18000
+        gyro.D = 1100
+        gyro.CFrame = root.CFrame
+        gyro.Parent = root
+        data.gyro = gyro
+    end)
+    if not ok then
+        data.lastError = "Physics setup failed: " .. tostring(err)
+        H.StopVehicleFly()
+        return false, data.lastError
+    end
     data.seat, data.root = seat, root
-    local velocity = Instance.new("BodyVelocity")
-    velocity.Name = "KhastifyVehicleFlyVelocity"
-    velocity.MaxForce = Vector3.new(1e9, 1e9, 1e9)
-    velocity.P = 16000
-    velocity.Velocity = Vector3.zero
-    velocity.Parent = root
-    local gyro = Instance.new("BodyGyro")
-    gyro.Name = "KhastifyVehicleFlyStabilizer"
-    gyro.MaxTorque = Vector3.new(1e9, 1e9, 1e9)
-    gyro.P = 18000
-    gyro.D = 1100
-    gyro.CFrame = root.CFrame
-    gyro.Parent = root
-    data.velocity, data.gyro = velocity, gyro
     State.vehicleFly = true
-    H.BindVehicleFlyControls()
-    return true
+    local bound = H.BindVehicleFlyControls()
+    data.lastError = bound and nil or "Control binding unavailable"
+    return true, data.lastError
 end
 
 H.Bind(Run.Heartbeat, function()
@@ -3069,7 +3101,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v204", 11, C.muted
+    Sidebar, "universal hub v205", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -4375,13 +4407,17 @@ Sections.Commands = function()
         function(status)
             if State.vehicleFly then
                 H.StopVehicleFly()
+                status.Text = "Disabled"
             else
-                if not H.StartVehicleFly() then
-                    status.Text = "Sit in an unanchored vehicle first"
+                status.Text = "Checking vehicle..."
+                local ok, reason = H.StartVehicleFly()
+                if not ok then
+                    status.Text = tostring(reason or "Activation failed")
+                    warn("[KHASTIFY VEHICLE FLY] " .. status.Text)
                     return
                 end
+                status.Text = reason and ("Enabled • " .. reason) or "Enabled"
             end
-            status.Text = State.vehicleFly and "Enabled" or "Disabled"
             H.Save()
         end,
         function(value)
