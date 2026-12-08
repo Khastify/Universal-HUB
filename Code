@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V203
+    KHASTIFY'S UNIVERSAL HUB V204
 
     NEW:
     - Favorites category
@@ -830,9 +830,40 @@ State.vehicleFly = false -- Never restore active physics constraints from saved 
 
 -- Vehicle Fly uses the occupied seat's connected physics assembly.
 -- The existing character Fly controller is intentionally independent.
-H.VehicleFly = {seat = nil, root = nil, velocity = nil, gyro = nil}
+H.VehicleFly = {seat = nil, root = nil, velocity = nil, gyro = nil,
+    controlAction = "KhastifyVehicleFlyControlsV204"}
+
+-- Intercept the default driving keys at a higher priority than Roblox's
+-- character/vehicle controller, only while Vehicle Fly is enabled.
+function H.BindVehicleFlyControls()
+    local action = H.VehicleFly.controlAction
+    pcall(function()
+        game:GetService("ContextActionService"):UnbindAction(action)
+    end)
+    local ok = pcall(function()
+        game:GetService("ContextActionService"):BindActionAtPriority(
+            action,
+            function(_, inputState, inputObject)
+                if State.vehicleFly then
+                    return Enum.ContextActionResult.Sink
+                end
+                return Enum.ContextActionResult.Pass
+            end,
+            false,
+            10000,
+            Enum.KeyCode.W, Enum.KeyCode.A,
+            Enum.KeyCode.S, Enum.KeyCode.D,
+            Enum.KeyCode.Space, Enum.KeyCode.LeftControl,
+            Enum.KeyCode.RightControl
+        )
+    end)
+    return ok
+end
 
 function H.StopVehicleFly()
+    pcall(function()
+        game:GetService("ContextActionService"):UnbindAction(H.VehicleFly.controlAction)
+    end)
     local data = H.VehicleFly
     if data.velocity then data.velocity:Destroy() end
     if data.gyro then data.gyro:Destroy() end
@@ -866,6 +897,7 @@ function H.StartVehicleFly()
     gyro.Parent = root
     data.velocity, data.gyro = velocity, gyro
     State.vehicleFly = true
+    H.BindVehicleFlyControls()
     return true
 end
 
@@ -894,7 +926,7 @@ H.Bind(Run.Heartbeat, function()
         direction -= Vector3.yAxis
     end
     data.velocity.Velocity = (direction.Magnitude > 0 and direction.Unit
-        or Vector3.zero) * math.clamp(tonumber(State.vehicleFlySpeed) or 60, 0, 500)
+        or Vector3.zero) * math.clamp(tonumber(State.vehicleFlySpeed) or 60, 0, 50000)
     local facing = Vector3.new(cf.LookVector.X, 0, cf.LookVector.Z)
     if facing.Magnitude > 0.001 then
         -- Maintain the assembly's seat-relative orientation while leveling.
@@ -3037,7 +3069,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v203", 11, C.muted
+    Sidebar, "universal hub v204", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -4337,7 +4369,7 @@ Sections.Commands = function()
         "Movement",
         "Vehicle Fly Speed",
         "vehicleFlySpeed",
-        500,
+        50000,
         Defaults.vehicleFlySpeed,
         State.vehicleFly and "Enabled" or "Disabled",
         function(status)
