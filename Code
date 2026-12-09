@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V207
+    KHASTIFY'S UNIVERSAL HUB V208
 
     NEW:
     - Favorites category
@@ -831,7 +831,7 @@ State.vehicleFly = false -- Never restore active physics constraints from saved 
 -- Vehicle Fly uses the occupied seat's connected physics assembly.
 -- The existing character Fly controller is intentionally independent.
 H.VehicleFly = {seat = nil, root = nil, velocity = nil, gyro = nil,
-    lastError = nil, controlAction = "KhastifyVehicleFlyControlsV207"}
+    lastError = nil, controlAction = "KhastifyVehicleFlyControlsV208"}
 
 -- Intercept the default driving keys at a higher priority than Roblox's
 -- character/vehicle controller, only while Vehicle Fly is enabled.
@@ -6923,13 +6923,13 @@ LarpRender = function()
             end
         end
         local groupCard=H.MakeCard(67,groupIndex)
-        local groupName=H.Label(groupCard,"▣  "..group.name,13,C.text,true)
+        local groupName=H.Label(groupCard,group.name,13,C.text,true)
         groupName.Position=UDim2.fromOffset(12,8);groupName.Size=UDim2.new(1,-173,0,23)
         local groupInfo=H.Label(groupCard,tostring(active).." / "..tostring(count).." enabled",11,C.muted)
         groupInfo.Position=UDim2.fromOffset(12,34);groupInfo.Size=UDim2.new(1,-173,0,18)
         local groupToggle=H.Create("TextButton",{Position=UDim2.new(1,-112,0,17),
             Size=UDim2.fromOffset(69,31),BackgroundColor3=C.hover,BorderSizePixel=0,
-            Text=(count>0 and active==count) and "OFF" or "ON",TextColor3=C.purple,
+            Text=(count>0 and active==count) and "ON" or "OFF",TextColor3=C.purple,
             Font=Enum.Font.GothamBold,TextSize=12},groupCard)
         H.Corner(groupToggle,8);H.Stroke(groupToggle,C.purple)
         H.Bind(groupToggle.MouseButton1Click,function() H.LarpGroupToggle(group) end)
