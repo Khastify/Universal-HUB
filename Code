@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V206
+    KHASTIFY'S UNIVERSAL HUB V207
 
     NEW:
     - Favorites category
@@ -831,7 +831,7 @@ State.vehicleFly = false -- Never restore active physics constraints from saved 
 -- Vehicle Fly uses the occupied seat's connected physics assembly.
 -- The existing character Fly controller is intentionally independent.
 H.VehicleFly = {seat = nil, root = nil, velocity = nil, gyro = nil,
-    lastError = nil, controlAction = "KhastifyVehicleFlyControlsV206"}
+    lastError = nil, controlAction = "KhastifyVehicleFlyControlsV207"}
 
 -- Intercept the default driving keys at a higher priority than Roblox's
 -- character/vehicle controller, only while Vehicle Fly is enabled.
@@ -6017,15 +6017,15 @@ local LarpExpanded = {}
 local LarpFile = "KHASTIFY_Larp_Accessories.json"
 local LarpDescriptionBase
 local LarpDescriptionCharacter
--- V206: named, persistent LARP loadout groups. Membership is stored by asset ID.
+-- V207: named, persistent LARP loadout groups. Membership is stored by asset ID.
 H.LarpGroups = {}
 H.LarpGroupFile = "KHASTIFY_Larp_Groups.json"
 H.LarpGroupBusy = false
 H.LarpGroupModal = nil
-local function LarpGroupSave()
+function H.LarpGroupSave()
     return H.WriteJSON(H.LarpGroupFile, {groups = H.LarpGroups})
 end
-local function LarpGroupLoad()
+function H.LarpGroupLoad()
     local data = H.ReadJSON(H.LarpGroupFile)
     if not data or type(data.groups) ~= "table" then return end
     for _, group in ipairs(data.groups) do
@@ -6039,14 +6039,14 @@ local function LarpGroupLoad()
         end
     end
 end
-LarpGroupLoad()
-local function LarpGroupHas(group, id)
+H.LarpGroupLoad()
+function H.LarpGroupHas(group, id)
     for _, stored in ipairs(group.items) do
         if stored == id then return true end
     end
     return false
 end
-local function LarpGroupClose()
+function H.LarpGroupClose()
     if H.LarpGroupModal then H.LarpGroupModal:Destroy(); H.LarpGroupModal = nil end
 end
 
@@ -6654,7 +6654,7 @@ function H.LarpGroupToggle(group)
     task.spawn(function()
         local allEnabled, count = true, 0
         for _, item in ipairs(LarpItems) do
-            if LarpGroupHas(group, item.id) then
+            if H.LarpGroupHas(group, item.id) then
                 count += 1
                 if not item.enabled then allEnabled = false end
             end
@@ -6665,7 +6665,7 @@ function H.LarpGroupToggle(group)
             local enable = not allEnabled
             local failed = 0
             for _, item in ipairs(LarpItems) do
-                if LarpGroupHas(group, item.id) then
+                if H.LarpGroupHas(group, item.id) then
                     if enable and not item.enabled then
                         local ok, err = LarpApply(item)
                         if not ok then failed += 1; warn("[KHASTIFY LARP GROUP] " .. tostring(err)) end
@@ -6683,7 +6683,7 @@ function H.LarpGroupToggle(group)
     end)
 end
 function H.LarpGroupDialog(title, options, onSelect)
-    LarpGroupClose()
+    H.LarpGroupClose()
     local overlay = H.Create("Frame", {Size=UDim2.fromScale(1,1),
         BackgroundColor3=Color3.fromRGB(4,4,8), BackgroundTransparency=0.25,
         BorderSizePixel=0, ZIndex=70}, Window)
@@ -6703,15 +6703,15 @@ function H.LarpGroupDialog(title, options, onSelect)
             Text=tostring(option.label),TextColor3=C.text,Font=Enum.Font.GothamBold,
             TextSize=12,ZIndex=73},scroll)
         H.Corner(button,7)
-        H.Bind(button.MouseButton1Click,function() LarpGroupClose();onSelect(option.value) end)
+        H.Bind(button.MouseButton1Click,function() H.LarpGroupClose();onSelect(option.value) end)
     end
     local cancel=H.Create("TextButton",{Position=UDim2.new(0,12,1,-39),
         Size=UDim2.new(1,-24,0,29),BackgroundColor3=C.hover,BorderSizePixel=0,
         Text="Close",TextColor3=C.purple,Font=Enum.Font.GothamBold,TextSize=12,ZIndex=72},panel)
-    H.Corner(cancel,7);H.Bind(cancel.MouseButton1Click,LarpGroupClose)
+    H.Corner(cancel,7);H.Bind(cancel.MouseButton1Click,H.LarpGroupClose)
 end
 function H.LarpGroupCreate()
-    LarpGroupClose()
+    H.LarpGroupClose()
     local overlay=H.Create("Frame",{Size=UDim2.fromScale(1,1),BackgroundColor3=Color3.fromRGB(4,4,8),
         BackgroundTransparency=0.25,BorderSizePixel=0,ZIndex=70},Window)
     H.LarpGroupModal=overlay
@@ -6732,7 +6732,7 @@ function H.LarpGroupCreate()
         BackgroundColor3=C.purple,BorderSizePixel=0,Text="Create",TextColor3=C.text,
         Font=Enum.Font.GothamBold,TextSize=12,ZIndex=72},panel)
     H.Corner(cancel,7);H.Corner(create,7)
-    H.Bind(cancel.MouseButton1Click,LarpGroupClose)
+    H.Bind(cancel.MouseButton1Click,H.LarpGroupClose)
     H.Bind(create.MouseButton1Click,function()
         local name=input.Text:match("^%s*(.-)%s*$"):sub(1,36)
         if name=="" or #H.LarpGroups>=40 then return end
@@ -6740,26 +6740,26 @@ function H.LarpGroupCreate()
             if group.name:lower()==name:lower() then return end
         end
         H.LarpGroups[#H.LarpGroups+1]={name=name,items={}}
-        LarpGroupSave();LarpGroupClose();LarpStatus("Created group: "..name)
+        H.LarpGroupSave();H.LarpGroupClose();LarpStatus("Created group: "..name)
         if LarpRender then LarpRender() end
     end)
 end
 function H.LarpGroupAssign(item)
     local options={}
     for _,group in ipairs(H.LarpGroups) do
-        options[#options+1]={label=(LarpGroupHas(group,item.id) and "[X] " or "[ ] ")..group.name,
+        options[#options+1]={label=(H.LarpGroupHas(group,item.id) and "[X] " or "[ ] ")..group.name,
             value=group}
     end
     if #options==0 then H.LarpGroupCreate();return end
     H.LarpGroupDialog("Groups for "..item.name,options,function(group)
-        if LarpGroupHas(group,item.id) then
+        if H.LarpGroupHas(group,item.id) then
             for i=#group.items,1,-1 do
                 if group.items[i]==item.id then table.remove(group.items,i) end
             end
         else
             group.items[#group.items+1]=item.id
         end
-        LarpGroupSave()
+        H.LarpGroupSave()
         LarpStatus("Updated group: "..group.name)
         if LarpRender then LarpRender() end
     end)
@@ -6917,7 +6917,7 @@ LarpRender = function()
     for groupIndex, group in ipairs(H.LarpGroups) do
         local count, active = 0, 0
         for _,item in ipairs(LarpItems) do
-            if LarpGroupHas(group,item.id) then
+            if H.LarpGroupHas(group,item.id) then
                 count += 1
                 if item.enabled then active += 1 end
             end
@@ -6943,7 +6943,7 @@ LarpRender = function()
                     for i,candidate in ipairs(H.LarpGroups) do
                         if candidate==group then table.remove(H.LarpGroups,i);break end
                     end
-                    LarpGroupSave();LarpStatus("Removed group: "..group.name);LarpRender()
+                    H.LarpGroupSave();LarpStatus("Removed group: "..group.name);LarpRender()
                 end
             end)
         end)
