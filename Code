@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V205
+    KHASTIFY'S UNIVERSAL HUB V206
 
     NEW:
     - Favorites category
@@ -831,7 +831,7 @@ State.vehicleFly = false -- Never restore active physics constraints from saved 
 -- Vehicle Fly uses the occupied seat's connected physics assembly.
 -- The existing character Fly controller is intentionally independent.
 H.VehicleFly = {seat = nil, root = nil, velocity = nil, gyro = nil,
-    lastError = nil, controlAction = "KhastifyVehicleFlyControlsV205"}
+    lastError = nil, controlAction = "KhastifyVehicleFlyControlsV206"}
 
 -- Intercept the default driving keys at a higher priority than Roblox's
 -- character/vehicle controller, only while Vehicle Fly is enabled.
@@ -3101,7 +3101,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v205", 11, C.muted
+    Sidebar, "universal hub v206", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -6017,6 +6017,38 @@ local LarpExpanded = {}
 local LarpFile = "KHASTIFY_Larp_Accessories.json"
 local LarpDescriptionBase
 local LarpDescriptionCharacter
+-- V206: named, persistent LARP loadout groups. Membership is stored by asset ID.
+H.LarpGroups = {}
+H.LarpGroupFile = "KHASTIFY_Larp_Groups.json"
+H.LarpGroupBusy = false
+H.LarpGroupModal = nil
+local function LarpGroupSave()
+    return H.WriteJSON(H.LarpGroupFile, {groups = H.LarpGroups})
+end
+local function LarpGroupLoad()
+    local data = H.ReadJSON(H.LarpGroupFile)
+    if not data or type(data.groups) ~= "table" then return end
+    for _, group in ipairs(data.groups) do
+        if type(group) == "table" and type(group.name) == "string"
+            and type(group.items) == "table" and #H.LarpGroups < 40 then
+            local valid = {name = group.name:sub(1, 36), items = {}}
+            for _, id in ipairs(group.items) do
+                if tonumber(id) then valid.items[#valid.items + 1] = tonumber(id) end
+            end
+            H.LarpGroups[#H.LarpGroups + 1] = valid
+        end
+    end
+end
+LarpGroupLoad()
+local function LarpGroupHas(group, id)
+    for _, stored in ipairs(group.items) do
+        if stored == id then return true end
+    end
+    return false
+end
+local function LarpGroupClose()
+    if H.LarpGroupModal then H.LarpGroupModal:Destroy(); H.LarpGroupModal = nil end
+end
 
 local LarpBodyPartTypes = {
     [17] = "Head", [79] = "Head", [18] = "Face", [27] = "Torso",
@@ -6614,6 +6646,124 @@ local function LarpStatus(message)
 end
 
 local LarpRender
+-- Groups are independent presets: individual accessory toggles still work.
+-- Applying a group affects only its members, not unrelated accessories.
+function H.LarpGroupToggle(group)
+    if H.LarpGroupBusy then return end
+    H.LarpGroupBusy = true
+    task.spawn(function()
+        local allEnabled, count = true, 0
+        for _, item in ipairs(LarpItems) do
+            if LarpGroupHas(group, item.id) then
+                count += 1
+                if not item.enabled then allEnabled = false end
+            end
+        end
+        if count == 0 then
+            LarpStatus("Group is empty; add accessories first")
+        else
+            local enable = not allEnabled
+            local failed = 0
+            for _, item in ipairs(LarpItems) do
+                if LarpGroupHas(group, item.id) then
+                    if enable and not item.enabled then
+                        local ok, err = LarpApply(item)
+                        if not ok then failed += 1; warn("[KHASTIFY LARP GROUP] " .. tostring(err)) end
+                    elseif not enable and item.enabled then
+                        LarpRemove(item)
+                    end
+                    task.wait()
+                end
+            end
+            LarpStatus(group.name .. (enable and " enabled" or " disabled")
+                .. (failed > 0 and (" (" .. failed .. " failed)") or ""))
+        end
+        H.LarpGroupBusy = false
+        if LarpRender then LarpRender() end
+    end)
+end
+function H.LarpGroupDialog(title, options, onSelect)
+    LarpGroupClose()
+    local overlay = H.Create("Frame", {Size=UDim2.fromScale(1,1),
+        BackgroundColor3=Color3.fromRGB(4,4,8), BackgroundTransparency=0.25,
+        BorderSizePixel=0, ZIndex=70}, Window)
+    H.LarpGroupModal = overlay
+    local panel = H.Create("Frame", {AnchorPoint=Vector2.new(0.5,0.5),
+        Position=UDim2.fromScale(0.5,0.5), Size=UDim2.fromOffset(330,math.min(410,100+#options*40)),
+        BackgroundColor3=C.card, BorderSizePixel=0, ZIndex=71},overlay)
+    H.Corner(panel,10); H.Stroke(panel,C.purple)
+    local heading = H.Label(panel,title,14,C.text,true)
+    heading.Position=UDim2.fromOffset(12,10);heading.Size=UDim2.new(1,-24,0,25);heading.ZIndex=72
+    local scroll=H.Create("ScrollingFrame", {Position=UDim2.fromOffset(12,43),
+        Size=UDim2.new(1,-24,1,-88),BackgroundTransparency=1,BorderSizePixel=0,
+        ScrollBarThickness=3,CanvasSize=UDim2.fromOffset(0,#options*39),ZIndex=72},panel)
+    for index,option in ipairs(options) do
+        local button=H.Create("TextButton", {Position=UDim2.fromOffset(0,(index-1)*39),
+            Size=UDim2.new(1,-6,0,33),BackgroundColor3=C.hover,BorderSizePixel=0,
+            Text=tostring(option.label),TextColor3=C.text,Font=Enum.Font.GothamBold,
+            TextSize=12,ZIndex=73},scroll)
+        H.Corner(button,7)
+        H.Bind(button.MouseButton1Click,function() LarpGroupClose();onSelect(option.value) end)
+    end
+    local cancel=H.Create("TextButton",{Position=UDim2.new(0,12,1,-39),
+        Size=UDim2.new(1,-24,0,29),BackgroundColor3=C.hover,BorderSizePixel=0,
+        Text="Close",TextColor3=C.purple,Font=Enum.Font.GothamBold,TextSize=12,ZIndex=72},panel)
+    H.Corner(cancel,7);H.Bind(cancel.MouseButton1Click,LarpGroupClose)
+end
+function H.LarpGroupCreate()
+    LarpGroupClose()
+    local overlay=H.Create("Frame",{Size=UDim2.fromScale(1,1),BackgroundColor3=Color3.fromRGB(4,4,8),
+        BackgroundTransparency=0.25,BorderSizePixel=0,ZIndex=70},Window)
+    H.LarpGroupModal=overlay
+    local panel=H.Create("Frame",{AnchorPoint=Vector2.new(0.5,0.5),Position=UDim2.fromScale(0.5,0.5),
+        Size=UDim2.fromOffset(310,152),BackgroundColor3=C.card,BorderSizePixel=0,ZIndex=71},overlay)
+    H.Corner(panel,10);H.Stroke(panel,C.purple)
+    local label=H.Label(panel,"Create LARP Group",15,C.text,true)
+    label.Position=UDim2.fromOffset(14,10);label.Size=UDim2.fromOffset(280,27);label.ZIndex=72
+    local input=H.Create("TextBox",{Position=UDim2.fromOffset(14,47),Size=UDim2.fromOffset(282,36),
+        BackgroundColor3=C.bg,BorderSizePixel=0,Text="",PlaceholderText="Group name",
+        TextColor3=C.text,PlaceholderColor3=C.faint,Font=Enum.Font.Gotham,TextSize=13,
+        ClearTextOnFocus=false,ZIndex=72},panel)
+    H.Corner(input,7)
+    local cancel=H.Create("TextButton",{Position=UDim2.fromOffset(14,98),Size=UDim2.fromOffset(132,35),
+        BackgroundColor3=C.hover,BorderSizePixel=0,Text="Cancel",TextColor3=C.text,
+        Font=Enum.Font.GothamBold,TextSize=12,ZIndex=72},panel)
+    local create=H.Create("TextButton",{Position=UDim2.fromOffset(164,98),Size=UDim2.fromOffset(132,35),
+        BackgroundColor3=C.purple,BorderSizePixel=0,Text="Create",TextColor3=C.text,
+        Font=Enum.Font.GothamBold,TextSize=12,ZIndex=72},panel)
+    H.Corner(cancel,7);H.Corner(create,7)
+    H.Bind(cancel.MouseButton1Click,LarpGroupClose)
+    H.Bind(create.MouseButton1Click,function()
+        local name=input.Text:match("^%s*(.-)%s*$"):sub(1,36)
+        if name=="" or #H.LarpGroups>=40 then return end
+        for _,group in ipairs(H.LarpGroups) do
+            if group.name:lower()==name:lower() then return end
+        end
+        H.LarpGroups[#H.LarpGroups+1]={name=name,items={}}
+        LarpGroupSave();LarpGroupClose();LarpStatus("Created group: "..name)
+        if LarpRender then LarpRender() end
+    end)
+end
+function H.LarpGroupAssign(item)
+    local options={}
+    for _,group in ipairs(H.LarpGroups) do
+        options[#options+1]={label=(LarpGroupHas(group,item.id) and "[X] " or "[ ] ")..group.name,
+            value=group}
+    end
+    if #options==0 then H.LarpGroupCreate();return end
+    H.LarpGroupDialog("Groups for "..item.name,options,function(group)
+        if LarpGroupHas(group,item.id) then
+            for i=#group.items,1,-1 do
+                if group.items[i]==item.id then table.remove(group.items,i) end
+            end
+        else
+            group.items[#group.items+1]=item.id
+        end
+        LarpGroupSave()
+        LarpStatus("Updated group: "..group.name)
+        if LarpRender then LarpRender() end
+    end)
+end
 -- Smooth Larp card drag-and-drop. The original card stays in the list
 -- as a placeholder, so the layout does not collapse during dragging.
 local LarpDrag = {pending = false, active = false, suppressClickUntil = 0}
@@ -6764,6 +6914,41 @@ LarpRender = function()
     if Active ~= "Larp" then return end
     if LarpDrag.ghost then LarpDragCleanup() end
     H.ClearList()
+    for groupIndex, group in ipairs(H.LarpGroups) do
+        local count, active = 0, 0
+        for _,item in ipairs(LarpItems) do
+            if LarpGroupHas(group,item.id) then
+                count += 1
+                if item.enabled then active += 1 end
+            end
+        end
+        local groupCard=H.MakeCard(67,groupIndex)
+        local groupName=H.Label(groupCard,"▣  "..group.name,13,C.text,true)
+        groupName.Position=UDim2.fromOffset(12,8);groupName.Size=UDim2.new(1,-173,0,23)
+        local groupInfo=H.Label(groupCard,tostring(active).." / "..tostring(count).." enabled",11,C.muted)
+        groupInfo.Position=UDim2.fromOffset(12,34);groupInfo.Size=UDim2.new(1,-173,0,18)
+        local groupToggle=H.Create("TextButton",{Position=UDim2.new(1,-112,0,17),
+            Size=UDim2.fromOffset(69,31),BackgroundColor3=C.hover,BorderSizePixel=0,
+            Text=(count>0 and active==count) and "OFF" or "ON",TextColor3=C.purple,
+            Font=Enum.Font.GothamBold,TextSize=12},groupCard)
+        H.Corner(groupToggle,8);H.Stroke(groupToggle,C.purple)
+        H.Bind(groupToggle.MouseButton1Click,function() H.LarpGroupToggle(group) end)
+        local menu=H.Create("TextButton",{Position=UDim2.new(1,-37,0,17),
+            Size=UDim2.fromOffset(28,31),BackgroundColor3=C.hover,BorderSizePixel=0,
+            Text="···",TextColor3=C.purple,Font=Enum.Font.GothamBold,TextSize=17},groupCard)
+        H.Corner(menu,7)
+        H.Bind(menu.MouseButton1Click,function()
+            H.LarpGroupDialog(group.name,{{label="Remove group (keep cosmetics)",value="remove"}},function(action)
+                if action=="remove" then
+                    for i,candidate in ipairs(H.LarpGroups) do
+                        if candidate==group then table.remove(H.LarpGroups,i);break end
+                    end
+                    LarpGroupSave();LarpStatus("Removed group: "..group.name);LarpRender()
+                end
+            end)
+        end)
+        H.AddEntry(groupCard,group.name.." group", "All")
+    end
     for index, item in ipairs(LarpItems) do
         local expanded = LarpExpanded[item.id] == true
         local isBodyPart = LarpBodyPartTypes[item.assetTypeId] ~= nil
@@ -6825,6 +7010,11 @@ LarpRender = function()
             AutoButtonColor = false,
             ZIndex = 5
         }, card)
+        local groupButton=H.Create("TextButton",{
+            Position=UDim2.new(1,-120,0,56),Size=UDim2.fromOffset(76,18),
+            BackgroundTransparency=1,BorderSizePixel=0,Text="Groups +",
+            TextColor3=C.purple,Font=Enum.Font.GothamBold,TextSize=10,ZIndex=6},card)
+        H.Bind(groupButton.MouseButton1Click,function() H.LarpGroupAssign(item) end)
         H.Corner(toggle, 8)
         H.Stroke(toggle, LarpRemoveMode and Color3.fromRGB(200, 60, 70) or C.purple)
         H.Bind(toggle.MouseButton1Click, function()
@@ -7175,11 +7365,18 @@ local function LarpBuildControls()
     }, bar)
     H.Corner(minus, 10)
     H.Stroke(minus, C.purple)
+    local groups=H.Create("TextButton",{
+        AnchorPoint=Vector2.new(0.5,0),Position=UDim2.new(0.5,0,0,2),
+        Size=UDim2.fromOffset(100,31),BackgroundColor3=C.hover,
+        Text="+ Group",TextColor3=C.purple,Font=Enum.Font.GothamBold,
+        TextSize=12,BorderSizePixel=0},bar)
+    H.Corner(groups,10);H.Stroke(groups,C.purple)
+    H.Bind(groups.MouseButton1Click,H.LarpGroupCreate)
     local status = H.Label(bar, "Add or remove accessories", 11, C.muted)
     status.Position = UDim2.fromOffset(89, 3)
     status.Size = UDim2.new(1, -178, 0, 29)
     status.TextXAlignment = Enum.TextXAlignment.Center
-    status.Visible = true
+    status.Visible = false -- Center space reserved for + Group
     LarpControls = {frame = bar, status = status}
     H.Bind(plus.MouseButton1Click, LarpPrompt)
     H.Bind(minus.MouseButton1Click, function()
