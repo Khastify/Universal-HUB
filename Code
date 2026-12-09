@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V210
+    KHASTIFY'S UNIVERSAL HUB V211
 
     NEW:
     - Favorites category
@@ -831,7 +831,7 @@ State.vehicleFly = false -- Never restore active physics constraints from saved 
 -- Vehicle Fly uses the occupied seat's connected physics assembly.
 -- The existing character Fly controller is intentionally independent.
 H.VehicleFly = {seat = nil, root = nil, velocity = nil, gyro = nil,
-    lastError = nil, controlAction = "KhastifyVehicleFlyControlsV210"}
+    lastError = nil, controlAction = "KhastifyVehicleFlyControlsV211"}
 
 -- Intercept the default driving keys at a higher priority than Roblox's
 -- character/vehicle controller, only while Vehicle Fly is enabled.
@@ -3101,7 +3101,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v210", 11, C.muted
+    Sidebar, "universal hub v211", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -6783,6 +6783,10 @@ local function LarpDragBegin(item, card, input)
     local drag = LarpDrag
     drag.pending, drag.active = true, false
     drag.item, drag.card = item, card
+    drag.isGroup = false
+    for _, candidate in ipairs(H.LarpGroups) do
+        if candidate == item then drag.isGroup = true break end
+    end
     drag.inputType = input.UserInputType
     drag.startX, drag.startY = input.Position.X, input.Position.Y
     drag.x, drag.y = drag.startX, drag.startY
@@ -6827,9 +6831,10 @@ local function LarpDragUpdate(x, y)
             drag.offsetY + y - drag.startY)
     end
     local bestIndex, bestDistance = nil, math.huge
-    for index, candidate in ipairs(LarpItems) do
+    for index, candidate in ipairs(drag.isGroup and H.LarpGroups or LarpItems) do
         for _, entry in ipairs(Entries) do
-            if entry.larpItem == candidate and entry.object and
+            if ((drag.isGroup and entry.larpGroup == candidate)
+                or (not drag.isGroup and entry.larpItem == candidate)) and entry.object and
                 entry.object.Parent and entry.object.Visible then
                 local box = entry.object
                 local distance = math.abs(y -
@@ -6853,18 +6858,27 @@ local function LarpDragFinish()
     drag.pending = false
     drag.suppressClickUntil = os.clock() + 0.75
     local fromIndex
-    for index, candidate in ipairs(LarpItems) do
+    local source = drag.isGroup and H.LarpGroups or LarpItems
+    for index, candidate in ipairs(source) do
         if candidate == drag.item then fromIndex = index break end
     end
     if fromIndex and drag.targetIndex and fromIndex ~= drag.targetIndex then
-        local moved = table.remove(LarpItems, fromIndex)
-        table.insert(LarpItems, drag.targetIndex, moved)
-        LarpSave()
+        local moved = table.remove(source, fromIndex)
+        table.insert(source, drag.targetIndex, moved)
+        if drag.isGroup then H.LarpGroupSave() else LarpSave() end
+    end
+    for index, candidate in ipairs(H.LarpGroups) do
+        for _, entry in ipairs(Entries) do
+            if entry.larpGroup == candidate and entry.object and entry.object.Parent then
+                entry.object.LayoutOrder = index
+                break
+            end
+        end
     end
     for index, candidate in ipairs(LarpItems) do
         for _, entry in ipairs(Entries) do
             if entry.larpItem == candidate and entry.object and entry.object.Parent then
-                entry.object.LayoutOrder = index
+                entry.object.LayoutOrder = #H.LarpGroups + index
                 break
             end
         end
@@ -6943,12 +6957,41 @@ LarpRender = function()
             Font=Enum.Font.GothamBold,TextSize=24,
             Rotation=expanded and 90 or 0},groupCard)
         local groupToggle=H.Create("TextButton",{Position=UDim2.new(1,-112,0,17),
-            Size=UDim2.fromOffset(69,31),BackgroundColor3=C.hover,BorderSizePixel=0,
-            Text=(count>0 and active==count) and "ON" or "OFF",TextColor3=C.purple,
+            Size=UDim2.fromOffset(69,31),
+            BackgroundColor3=LarpRemoveMode and Color3.fromRGB(130,33,44) or C.hover,
+            BorderSizePixel=0,
+            Text=LarpRemoveMode and "Remove" or ((count>0 and active==count) and "ON" or "OFF"),
+            TextColor3=LarpRemoveMode and C.text or C.purple,
             Font=Enum.Font.GothamBold,TextSize=12,ZIndex=3},groupCard)
-        H.Corner(groupToggle,8);H.Stroke(groupToggle,C.purple)
-        H.Bind(groupToggle.MouseButton1Click,function() H.LarpGroupToggle(group) end)
+        H.Corner(groupToggle,8);H.Stroke(groupToggle,LarpRemoveMode and Color3.fromRGB(200,60,70) or C.purple)
+        H.Bind(groupToggle.MouseButton1Click,function()
+            if LarpRemoveMode then
+                for i, candidate in ipairs(H.LarpGroups) do
+                    if candidate == group then table.remove(H.LarpGroups, i) break end
+                end
+                H.LarpGroupExpanded[group] = nil
+                H.LarpGroupSave()
+                LarpStatus("Removed group: " .. group.name)
+                LarpRender()
+            else
+                H.LarpGroupToggle(group)
+            end
+        end)
+        H.Bind(header.InputBegan,function(input)
+            if input.UserInputType == Enum.UserInputType.MouseButton1
+                or input.UserInputType == Enum.UserInputType.Touch then
+                LarpDragBegin(group,groupCard,input)
+            end
+        end)
+        H.Bind(header.MouseButton1Down,function(x,y)
+            if LarpDrag.pending then return end
+            LarpDragBegin(group,groupCard,{
+                UserInputType=Enum.UserInputType.MouseButton1,
+                Position=Vector2.new(x,y)
+            })
+        end)
         H.Bind(header.MouseButton1Click,function()
+            if os.clock() < LarpDrag.suppressClickUntil then return end
             local open=not (H.LarpGroupExpanded[group] == true)
             H.LarpGroupExpanded[group]=open
             H.Tween(arrow,{Rotation=open and 90 or 0})
@@ -6974,11 +7017,12 @@ LarpRender = function()
             end
         end
         H.AddEntry(groupCard,group.name.." group "..table.concat(memberNames," "), "All")
+        Entries[#Entries].larpGroup = group
     end
     for index, item in ipairs(LarpItems) do
         local expanded = LarpExpanded[item.id] == true
         local isBodyPart = LarpBodyPartTypes[item.assetTypeId] ~= nil
-        local card = H.MakeCard(expanded and (isBodyPart and 120 or 399) or 78, index)
+        local card = H.MakeCard(expanded and (isBodyPart and 120 or 399) or 78, #H.LarpGroups + index)
         local headerClick = H.Create("TextButton", {
             Position = UDim2.fromOffset(0, 0),
             Size = UDim2.new(1, 0, 0, 78),
@@ -7410,7 +7454,7 @@ local function LarpBuildControls()
         minus.Text = LarpRemoveMode and "Cancel" or "Remove"
         minus.BackgroundColor3 = LarpRemoveMode and C.purple or C.hover
         minus.TextColor3 = LarpRemoveMode and C.text or C.purple
-        LarpStatus(LarpRemoveMode and "Select an accessory to remove" or "Add or remove accessories")
+        LarpStatus(LarpRemoveMode and "Select a group or accessory to remove" or "Add or remove accessories")
         LarpRender()
     end)
 end
