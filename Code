@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V208
+    KHASTIFY'S UNIVERSAL HUB V209
 
     NEW:
     - Favorites category
@@ -831,7 +831,7 @@ State.vehicleFly = false -- Never restore active physics constraints from saved 
 -- Vehicle Fly uses the occupied seat's connected physics assembly.
 -- The existing character Fly controller is intentionally independent.
 H.VehicleFly = {seat = nil, root = nil, velocity = nil, gyro = nil,
-    lastError = nil, controlAction = "KhastifyVehicleFlyControlsV208"}
+    lastError = nil, controlAction = "KhastifyVehicleFlyControlsV209"}
 
 -- Intercept the default driving keys at a higher priority than Roblox's
 -- character/vehicle controller, only while Vehicle Fly is enabled.
@@ -6022,6 +6022,7 @@ H.LarpGroups = {}
 H.LarpGroupFile = "KHASTIFY_Larp_Groups.json"
 H.LarpGroupBusy = false
 H.LarpGroupModal = nil
+H.LarpGroupExpanded = {} -- Expanded group names; no extra top-level locals
 function H.LarpGroupSave()
     return H.WriteJSON(H.LarpGroupFile, {groups = H.LarpGroups})
 end
@@ -6916,26 +6917,41 @@ LarpRender = function()
     H.ClearList()
     for groupIndex, group in ipairs(H.LarpGroups) do
         local count, active = 0, 0
+        local memberNames = {}
         for _,item in ipairs(LarpItems) do
             if H.LarpGroupHas(group,item.id) then
                 count += 1
+                memberNames[#memberNames+1] = item.name
                 if item.enabled then active += 1 end
             end
         end
-        local groupCard=H.MakeCard(67,groupIndex)
+        -- Clicking the group header reveals a scrollable, names-only list.
+        local expanded = H.LarpGroupExpanded[group] == true
+        local listHeight = expanded and math.min(math.max(#memberNames,1)*23+12,196) or 0
+        local groupCard=H.MakeCard(67+listHeight,groupIndex)
+        local header=H.Create("TextButton",{
+            Position=UDim2.fromOffset(0,0),Size=UDim2.new(1,-121,0,67),
+            BackgroundTransparency=1,BorderSizePixel=0,Text="",AutoButtonColor=false,
+            ZIndex=2},groupCard)
+        H.Bind(header.MouseButton1Click,function()
+            H.LarpGroupExpanded[group] = not H.LarpGroupExpanded[group]
+            LarpRender()
+        end)
         local groupName=H.Label(groupCard,group.name,13,C.text,true)
         groupName.Position=UDim2.fromOffset(12,8);groupName.Size=UDim2.new(1,-173,0,23)
         local groupInfo=H.Label(groupCard,tostring(active).." / "..tostring(count).." enabled",11,C.muted)
         groupInfo.Position=UDim2.fromOffset(12,34);groupInfo.Size=UDim2.new(1,-173,0,18)
+        local arrow=H.Label(groupCard,expanded and "⌄" or "›",18,C.purple,true)
+        arrow.Position=UDim2.new(1,-141,0,15);arrow.Size=UDim2.fromOffset(20,30)
         local groupToggle=H.Create("TextButton",{Position=UDim2.new(1,-112,0,17),
             Size=UDim2.fromOffset(69,31),BackgroundColor3=C.hover,BorderSizePixel=0,
             Text=(count>0 and active==count) and "ON" or "OFF",TextColor3=C.purple,
-            Font=Enum.Font.GothamBold,TextSize=12},groupCard)
+            Font=Enum.Font.GothamBold,TextSize=12,ZIndex=3},groupCard)
         H.Corner(groupToggle,8);H.Stroke(groupToggle,C.purple)
         H.Bind(groupToggle.MouseButton1Click,function() H.LarpGroupToggle(group) end)
         local menu=H.Create("TextButton",{Position=UDim2.new(1,-37,0,17),
             Size=UDim2.fromOffset(28,31),BackgroundColor3=C.hover,BorderSizePixel=0,
-            Text="···",TextColor3=C.purple,Font=Enum.Font.GothamBold,TextSize=17},groupCard)
+            Text="···",TextColor3=C.purple,Font=Enum.Font.GothamBold,TextSize=17,ZIndex=3},groupCard)
         H.Corner(menu,7)
         H.Bind(menu.MouseButton1Click,function()
             H.LarpGroupDialog(group.name,{{label="Remove group (keep cosmetics)",value="remove"}},function(action)
@@ -6943,11 +6959,25 @@ LarpRender = function()
                     for i,candidate in ipairs(H.LarpGroups) do
                         if candidate==group then table.remove(H.LarpGroups,i);break end
                     end
+                    H.LarpGroupExpanded[group]=nil
                     H.LarpGroupSave();LarpStatus("Removed group: "..group.name);LarpRender()
                 end
             end)
         end)
-        H.AddEntry(groupCard,group.name.." group", "All")
+        if expanded then
+            local listing=H.Create("ScrollingFrame",{
+                Position=UDim2.fromOffset(12,67),Size=UDim2.new(1,-24,0,listHeight-4),
+                BackgroundTransparency=1,BorderSizePixel=0,ScrollBarThickness=3,
+                CanvasSize=UDim2.fromOffset(0,math.max(#memberNames,1)*23+8),
+                ScrollingDirection=Enum.ScrollingDirection.Y},groupCard)
+            if #memberNames==0 then memberNames[1]="No accessories assigned" end
+            for i,name in ipairs(memberNames) do
+                local row=H.Label(listing,name,11,C.muted)
+                row.Position=UDim2.fromOffset(7,(i-1)*23+3)
+                row.Size=UDim2.new(1,-20,0,21)
+            end
+        end
+        H.AddEntry(groupCard,group.name.." group "..table.concat(memberNames," "), "All")
     end
     for index, item in ipairs(LarpItems) do
         local expanded = LarpExpanded[item.id] == true
